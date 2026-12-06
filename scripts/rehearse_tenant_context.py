@@ -105,10 +105,16 @@ def run():
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
                 session.rollback()
+                # A different principal must use a different request-scoped
+                # Session; rebinding the previous Session is intentionally denied.
+
+            with TenantContextSession(engine) as session:
                 session.bind_tenant_context(TenantContext(UUID(int=3), 3, None, "vortex_admin"))
                 assert visible(session) == [], "Tenant-free principal gained implicit access"
                 assert session.scalar(text("SELECT current_setting('app.is_platform_admin')")) == "false"
                 assert session.scalar(text("SELECT current_setting('request.jwt.claim.sub')")) == str(UUID(int=3))
+                session.rollback()
+
             with TenantContextSession(engine) as session:
                 assert visible(session) == [], "Pooled connection leaked a previous identity"
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
