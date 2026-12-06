@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 
 def install_finance_write_policies(connection, role):
-    if not re.fullmatch(r"finance_rehearsal_[0-9a-f]{32}", role):
+    if type(role) is not str or not re.fullmatch(r"finance_rehearsal_[0-9a-f]{32}", role):
         raise ValueError("Generated local finance rehearsal role required")
     base = """school_id=NULLIF(current_setting('app.school_id',true),'')::int
         AND current_setting('app.role',true) IN ('owner','headmaster','bursar')
