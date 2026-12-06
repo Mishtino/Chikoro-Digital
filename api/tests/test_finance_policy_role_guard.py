@@ -13,6 +13,13 @@ class RecordingConnection:
         self.statements.append(str(statement))
 
 
+class FormattingRole(str):
+    """A str subclass whose formatting output differs from its validated value."""
+
+    def __format__(self, format_spec):
+        return "finance_rehearsal_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; DROP SCHEMA public CASCADE; --"
+
+
 @pytest.mark.parametrize(
     "installer",
     [install_finance_read_policies, install_finance_write_policies],
@@ -30,6 +37,22 @@ class RecordingConnection:
 )
 def test_rejects_untrusted_role_identifiers_before_any_sql(installer, role):
     connection = RecordingConnection()
+
+    with pytest.raises(ValueError, match="Generated local finance rehearsal role required"):
+        installer(connection, role)
+
+    assert connection.statements == []
+
+
+@pytest.mark.parametrize(
+    "installer",
+    [install_finance_read_policies, install_finance_write_policies],
+)
+def test_rejects_string_subclass_with_overridden_sql_formatting(installer):
+    connection = RecordingConnection()
+    # The underlying string passes the regular expression, but f-string
+    # interpolation would invoke the overridden __format__ method.
+    role = FormattingRole("finance_rehearsal_" + "a" * 32)
 
     with pytest.raises(ValueError, match="Generated local finance rehearsal role required"):
         installer(connection, role)
