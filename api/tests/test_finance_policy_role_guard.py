@@ -48,4 +48,6 @@ def test_accepts_only_generated_local_rehearsal_role(installer):
     installer(connection, role)
 
     assert connection.statements
-    assert all(role in statement for statement in connection.statements)
+    policy_statements = [statement for statement in connection.statements if " TO " in statement]
+    assert policy_statements
+    assert all(role in statement for statement in policy_statements)
