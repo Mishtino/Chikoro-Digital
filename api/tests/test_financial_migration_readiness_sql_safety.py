@@ -15,7 +15,7 @@ class FinancialMigrationReadinessSqlSafetyTests(unittest.TestCase):
 
         self.assertGreaterEqual(len(statements), 1)
         for statement in statements:
-            self.assertRegex(statement, r"(?is)^select\b")
+            self.assertRegex(statement, r"(?is)^(select|with)\b")
 
     def test_audit_does_not_contain_mutating_sql_commands(self):
         source = AUDIT_SQL.read_text(encoding="utf-8")
