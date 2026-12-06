@@ -1,5 +1,6 @@
 -- PROPOSED FOR STAGING ONLY — NOT PART OF THE AUTOMATIC SUPABASE MIGRATION SET.
 --
+
 -- Read-only production audit on 2026-11-05 found:
 --   * zero duplicate non-NULL payment references
 --   * zero duplicate (payment_id, invoice_id) allocation pairs
@@ -101,14 +102,17 @@ ALTER TABLE public.payment_allocations
 
 DO $$
 BEGIN
+    -- IS DISTINCT FROM is deliberately NULL-safe. Ordinary <> comparisons
+    -- evaluate to UNKNOWN when either side is NULL and can miss inconsistent
+    -- legacy rows during this preflight.
     IF EXISTS (
         SELECT 1
         FROM public.payment_allocations pa
         JOIN public.payments p ON p.id = pa.payment_id
         JOIN public.invoices i ON i.id = pa.invoice_id
-        WHERE pa.school_id <> p.school_id
-           OR pa.school_id <> i.school_id
-           OR p.student_id <> i.student_id
+        WHERE pa.school_id IS DISTINCT FROM p.school_id
+           OR pa.school_id IS DISTINCT FROM i.school_id
+           OR p.student_id IS DISTINCT FROM i.student_id
     ) THEN
         RAISE EXCEPTION 'Cross-school or cross-student payment allocations exist; resolve before adding tenant foreign keys';
     END IF;
