@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 
 def install_finance_read_policies(connection, runtime_role):
-    if not re.fullmatch(r"finance_rehearsal_[0-9a-f]{32}", runtime_role):
+    if type(runtime_role) is not str or not re.fullmatch(r"finance_rehearsal_[0-9a-f]{32}", runtime_role):
         raise ValueError("Generated local finance rehearsal role required")
     base = """school_id = NULLIF(current_setting('app.school_id',true),'')::int
         AND current_setting('app.role',true) IN ('owner','headmaster','bursar')
