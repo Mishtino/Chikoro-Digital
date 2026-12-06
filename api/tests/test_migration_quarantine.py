@@ -60,3 +60,22 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> p.school_id" not in sql
     assert "pa.school_id <> i.school_id" not in sql
     assert "p.student_id <> i.student_id" not in sql
+
+
+def test_financial_rehearsal_uses_populated_fixtures_and_full_row_snapshots():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    ).lower()
+
+    # The rehearsal must remain a populated-data test, not silently regress to
+    # proving only that DDL can run against empty tables.
+    assert "insert into invoices" in script
+    assert "insert into payments" in script
+    assert "insert into payment_allocations" in script
+    assert "def financial_snapshot()" in script
+    assert "select * from public.{table} order by id" in script
+    assert "financial_snapshot() == before" in script
+    assert "failed migration altered financial evidence" in script
+    assert "successful migration rewrote financial data" in script
+    assert "expected only synthetic financial rehearsal fixtures" in script
+    assert "chikoro_rehearsal_empty_database" in script
