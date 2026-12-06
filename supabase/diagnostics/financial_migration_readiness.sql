@@ -5,6 +5,8 @@
 -- Review all returned metrics. A zero duplicate count is necessary but not
 -- sufficient for migration approval; inspect the current migration ledger,
 -- backups, locks, and complete release checklist separately.
+-- populated_financial_tables must equal 3 before treating the audit as a
+-- populated-data rehearsal. A zero means the audit ran against empty data.
 
 WITH metrics AS (
     SELECT 'financial_table_presence'::text AS metric,
@@ -24,6 +26,20 @@ WITH metrics AS (
     UNION ALL
     SELECT 'payment_allocation_rows', count(*)::bigint, NULL::text
     FROM public.payment_allocations
+
+    UNION ALL
+    SELECT 'populated_financial_tables',
+           count(*) FILTER (WHERE row_count > 0)::bigint,
+           string_agg(table_name || '=' || row_count::text, ', ' ORDER BY table_name)
+    FROM (
+        SELECT 'invoices'::text AS table_name, count(*)::bigint AS row_count
+        FROM public.invoices
+        UNION ALL
+        SELECT 'payments', count(*)::bigint FROM public.payments
+        UNION ALL
+        SELECT 'payment_allocations', count(*)::bigint
+        FROM public.payment_allocations
+    ) table_counts
 
     UNION ALL
     SELECT 'duplicate_invoice_school_student_term_groups',
