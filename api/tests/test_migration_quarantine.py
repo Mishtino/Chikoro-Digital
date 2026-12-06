@@ -77,5 +77,5 @@ def test_financial_rehearsal_uses_populated_fixtures_and_full_row_snapshots():
     assert "financial_snapshot() == before" in script
     assert "failed migration altered financial evidence" in script
     assert "successful migration rewrote financial data" in script
-    assert "expected only synthetic financial rehearsal fixtures" in script
+    assert "set chikoro_rehearsal_empty_database=yes for an empty local test database" in script
     assert "chikoro_rehearsal_empty_database" in script
