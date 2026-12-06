@@ -54,7 +54,14 @@ class TenantContextSession(Session):
                 or self.info.get("verified_subject") != context.auth_user_id):
             raise RuntimeError("Resolved context must match the bootstrapped identity")
         self.info["tenant_context"] = context
-        _apply_context(self, None, self.connection())
+        try:
+            _apply_context(self, None, self.connection())
+        except BaseException:
+            # Promotion is atomic: if PostgreSQL context installation fails,
+            # discard the transaction and both identity markers before the
+            # Session can be reused for another request.
+            self.reject_identity_resolution()
+            raise
 
     def reject_identity_resolution(self):
         try:
