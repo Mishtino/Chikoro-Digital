@@ -17,6 +17,21 @@ SCHEMA = ROOT / "db" / "schema.sql"
 MIGRATION = ROOT / "supabase" / "proposed_migrations" / "20261105_add_financial_uniqueness_backstops.sql"
 
 
+def assert_null_safe_tenant_comparison_semantics(db):
+    """Prove each NULL-vs-value tenant mismatch is detected by PostgreSQL."""
+    mismatches = db.execute(
+        """SELECT
+               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_payment,
+               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_invoice,
+               NULL::integer IS DISTINCT FROM 1::integer AS payment_student_vs_invoice,
+               1::integer IS DISTINCT FROM 1::integer AS equal_tenant_values,
+               NULL::integer IS DISTINCT FROM NULL::integer AS both_null
+        """
+    ).fetchone()
+    assert mismatches == (True, True, True, False, False), (
+        "PostgreSQL NULL-safe comparison semantics changed: " + repr(mismatches)
+    )
+
 def run():
     url = os.environ.get("DATABASE_URL", "")
     allowed, reason = validate_database_url(url)
@@ -37,6 +52,7 @@ def run():
             raise RuntimeError("Refusing rehearsal: public schema is not empty")
 
         db.execute(SCHEMA.read_text(encoding="utf-8"))
+        assert_null_safe_tenant_comparison_semantics(db)
         db.execute("""INSERT INTO schools (id, code, name) VALUES
                       (1, 'S1', 'School One'), (2, 'S2', 'School Two');
                       INSERT INTO students (id, school_id, student_number, first_name, last_name)
