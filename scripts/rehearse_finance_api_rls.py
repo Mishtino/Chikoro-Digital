@@ -56,8 +56,10 @@ def run():
             return snapshot
 
         with engine.connect() as connection:
-            baseline_snapshot = fixture_snapshot(connection)
+            # Begin explicitly before the first query: SQLAlchemy 2.x autobegins
+            # on the snapshot SELECT, which would make a later begin() fail.
             outer = connection.begin()
+            baseline_snapshot = fixture_snapshot(connection)
             try:
                 if connection.scalar(text("SELECT to_regclass('public.profiles')")) is not None:
                     raise RuntimeError("Refusing an existing profile database")
