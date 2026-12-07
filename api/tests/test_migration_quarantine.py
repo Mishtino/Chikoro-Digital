@@ -82,4 +82,7 @@ def test_financial_rehearsal_uses_populated_fixtures_and_full_row_snapshots():
     assert "def assert_populated_financial_fixtures()" in script
     assert "select count(*) from public.{table}" in script
     assert "assert_populated_financial_fixtures()" in script
-    assert "financial rehearsal requires populated fixtures" in script
+    assert '"invoices": 3' in script
+    assert '"payments": 2' in script
+    assert '"payment_allocations": 1' in script
+    assert "financial rehearsal fixture population is below the seeded minimum" in script
