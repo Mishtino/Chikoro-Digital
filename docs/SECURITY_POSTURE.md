@@ -1,6 +1,6 @@
 # Chikoro Digital security posture notes
 
-This is a verified snapshot from the 4 November 2026 review. It records gaps that must be addressed before claiming production database hardening.
+This document is a chronological record of security and release-readiness observations, not a single current-state snapshot. Each dated section records the evidence available at that review; later sections supersede earlier findings only where they explicitly say so. The 7 December 2026 live staging/production recheck is the latest recorded database-state assessment. Historical observations remain useful for understanding changes, but must not be presented as current without a fresh source check.
 
 ## Verified observations
 
