@@ -85,4 +85,7 @@ def test_financial_rehearsal_uses_populated_fixtures_and_full_row_snapshots():
     assert '"invoices": 3' in script
     assert '"payments": 2' in script
     assert '"payment_allocations": 1' in script
-    assert "financial rehearsal fixture population is below the seeded minimum" in script
+    # The implementation wraps the long diagnostic across adjacent source
+    # literals, so assert its stable pieces rather than one physical line.
+    assert "financial rehearsal fixture population is below the seeded" in script
+    assert "minimum (actual/required)" in script
