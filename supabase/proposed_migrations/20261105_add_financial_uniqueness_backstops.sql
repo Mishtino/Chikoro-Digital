@@ -106,9 +106,9 @@ BEGIN
         FROM public.payment_allocations pa
         JOIN public.payments p ON p.id = pa.payment_id
         JOIN public.invoices i ON i.id = pa.invoice_id
-        WHERE pa.school_id <> p.school_id
-           OR pa.school_id <> i.school_id
-           OR p.student_id <> i.student_id
+        WHERE pa.school_id IS DISTINCT FROM p.school_id
+           OR pa.school_id IS DISTINCT FROM i.school_id
+           OR p.student_id IS DISTINCT FROM i.student_id
     ) THEN
         RAISE EXCEPTION 'Cross-school or cross-student payment allocations exist; resolve before adding tenant foreign keys';
     END IF;
