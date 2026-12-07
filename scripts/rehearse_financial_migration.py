@@ -52,6 +52,23 @@ def run():
                       INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount)
                       VALUES (1, 1, 1, 2, 10);""")
 
+        def assert_populated_financial_fixtures():
+            # Fail closed if fixture edits accidentally turn this into an
+            # empty-table DDL smoke test.
+            counts = {
+                table: db.execute(f"SELECT count(*) FROM public.{table}").fetchone()[0]
+                for table in ("invoices", "payments", "payment_allocations")
+            }
+            empty = [table for table, count in counts.items() if count < 1]
+            if empty:
+                raise RuntimeError(
+                    "Financial rehearsal requires populated fixtures in invoices, "
+                    "payments and payment_allocations; empty tables: "
+                    + ", ".join(empty)
+                )
+
+        assert_populated_financial_fixtures()
+
         migration = MIGRATION.read_text(encoding="utf-8")
         expected = (
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
