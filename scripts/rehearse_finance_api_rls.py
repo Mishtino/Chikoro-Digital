@@ -39,7 +39,24 @@ def run():
     engine = create_engine(driver_url)
     role = "finance_rehearsal_" + uuid4().hex
     try:
+        # Capture the complete synthetic fixture state before the rehearsal.
+        # Comparing row JSON after rollback proves the exercise did not merely
+        # restore table counts while silently changing financial values.
+        financial_tables = (
+            "schools", "students", "invoices", "payments",
+            "payment_allocations", "invoice_lines", "receipts",
+        )
+        def fixture_snapshot(connection):
+            snapshot = {}
+            for table in financial_tables:
+                snapshot[table] = connection.scalar(text(
+                    f"SELECT COALESCE(jsonb_agg(to_jsonb(row_data) ORDER BY row_data.id)::text, '[]') "
+                    f"FROM public.{table} AS row_data"
+                ))
+            return snapshot
+
         with engine.connect() as connection:
+            baseline_snapshot = fixture_snapshot(connection)
             outer = connection.begin()
             try:
                 if connection.scalar(text("SELECT to_regclass('public.profiles')")) is not None:
@@ -162,6 +179,13 @@ def run():
             finally:
                 outer.rollback()
         with engine.connect() as connection:
+            restored_snapshot = fixture_snapshot(connection)
+            if restored_snapshot != baseline_snapshot:
+                changed = [table for table in financial_tables
+                           if restored_snapshot[table] != baseline_snapshot[table]]
+                raise AssertionError(
+                    "Financial fixture rows changed after rollback: " + ", ".join(changed)
+                )
             assert connection.scalar(text("SELECT to_regclass('public.profiles')")) is None
             assert connection.scalar(text("SELECT to_regprocedure('public.rehearsal_payment_void_guard()')")) is None
             assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':role})==0
