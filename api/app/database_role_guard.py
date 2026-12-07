@@ -16,18 +16,20 @@ class RuntimeDatabaseRole:
 
 
 def inspect_runtime_database_role(connection) -> RuntimeDatabaseRole:
-    """Return the effective PostgreSQL role flags for this connection."""
+    """Return the effective PostgreSQL role flags; unknown metadata fails closed."""
     row = connection.execute(
         text(
             """
-            SELECT current_user,
-                   COALESCE((SELECT rolsuper FROM pg_roles
-                             WHERE rolname = current_user), false),
-                   COALESCE((SELECT rolbypassrls FROM pg_roles
-                             WHERE rolname = current_user), false)
+            SELECT rolname, rolsuper, rolbypassrls
+            FROM pg_roles
+            WHERE rolname = current_user
             """
         )
-    ).one()
+    ).one_or_none()
+    if row is None:
+        raise RuntimeError(
+            "Unable to verify effective API database role in pg_roles"
+        )
     return RuntimeDatabaseRole(
         name=str(row[0]),
         is_superuser=bool(row[1]),
