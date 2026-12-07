@@ -14,11 +14,13 @@ def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_s
     school1, school2 = seed_two_schools["s1"], seed_two_schools["s2"]
     teacher = User(email="vc-teacher@test.invalid", full_name="Teacher",
                    password_hash="unused", role="teacher", school_id=school1.id)
+    unassigned = User(email="vc-unassigned@test.invalid", full_name="Unassigned Teacher",
+                      password_hash="unused", role="teacher", school_id=school1.id)
     learner = User(email="vc-student@test.invalid", full_name="Student",
                    password_hash="unused", role="student", school_id=school1.id)
     outsider = User(email="vc-outsider@test.invalid", full_name="Other",
                     password_hash="unused", role="student", school_id=school2.id)
-    db_session.add_all([teacher, learner, outsider])
+    db_session.add_all([teacher, unassigned, learner, outsider])
     db_session.flush()
     db_session.add_all([
         ClassTeacherAssignment(school_id=school1.id, class_name="Form 4A",
@@ -45,6 +47,11 @@ def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_s
 
         current[0] = learner
         assert len(client.get("/classrooms").json()) == 1
+        assert client.post("/classrooms", json=payload).status_code == 403
+
+        # Same-school membership alone must not grant access to another teacher's class.
+        current[0] = unassigned
+        assert client.get("/classrooms").json() == []
         assert client.post("/classrooms", json=payload).status_code == 403
 
         current[0] = outsider
