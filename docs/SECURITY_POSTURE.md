@@ -101,3 +101,35 @@ The working branch adds a fail-closed production settings validator in `api/app/
 This startup guard is an additional deployment safety check; it does not prove that Render currently has the correct environment values. Verify actual production environment settings without exposing their values, and confirm the CI run for the exact release SHA. The guard has not been deployed to Render.
 
 **No production schema, grants, roles, passwords, Auth settings, environment variables or deployments were changed during this review.**
+
+
+## Live staging and production security recheck — 7 December 2026
+
+This section supersedes earlier point-in-time advisor counts where they conflict with the current connected-project checks. It does not convert an advisor-clean result into a production sign-off.
+
+### Staging project
+
+Read-only checks against Supabase project `ysshhqbemywakuahhazb` returned:
+
+- Project status: `ACTIVE_HEALTHY`; PostgreSQL 17.12.
+- Applied migration ledger: `20261118061807` (`staging_baseline_schema_from_repo`), `20261118061814` (`create_profiles_identity_foundation`), `20261118061818` (`lock_down_public_data_api`), `20261118061823` (`add_verified_guardian_link_foundation`), and `20261118061827` (`add_guardian_activation_fields`).
+- Security Advisor check completed with no current findings at the warning threshold. This supersedes the older 19/20 no-policy finding count as a current advisor result; it does not prove application-level tenant isolation.
+- Direct table grants to `anon`, `PUBLIC`, and `authenticated` were absent except `authenticated SELECT` on `public.profiles`.
+- The SQL session used the `postgres` role, for which `rolbypassrls=true`. This remains a critical API least-privilege gap: FastAPI queries made through this role are not independently constrained by RLS.
+- Financial tables exist, but the live counts remain zero invoices, zero payments, and zero payment allocations. No populated hosted-staging preservation rehearsal has been demonstrated.
+- The financial uniqueness proposal remains unapplied; only the five listed baseline/identity migrations are recorded.
+
+### Production project
+
+Supabase project `xivzduvqpuqbecskxaoj` currently reports `INACTIVE`. The production migration-history request timed out, and production advisor checks are unavailable while the project is inactive. Production migration state, grants, and health therefore remain unverified; do not infer that production is clean or reconciled.
+
+### Release interpretation and required gates
+
+1. Treat the current staging advisor result as clean only for the completed advisor check, not as proof that API tenant isolation is safe.
+2. Before changing Render's database identity, create and rehearse a least-privilege non-BYPASSRLS role against a disposable/staging copy; exercise every API, worker, payment, webhook, report, and identity path under that role.
+3. Keep the Render runtime on the existing role until the replacement role and complete application suite are validated. The observed `postgres`/BYPASSRLS identity is not an acceptable final tenant-isolation control.
+4. Populate a disposable PostgreSQL rehearsal with representative invoices, payments, allocations, duplicates, and cross-tenant conflicts. Verify full-row preservation on every rejected preflight and successful migration, then verify rollback/repeat-application behaviour.
+5. Recover production Supabase before attempting a production migration-ledger, grant, advisor, or health sign-off.
+6. Keep production deployment on HOLD until the database, tenant-isolation, CI, Render, Vercel, classroom-provider, and coordinated rollback gates are all evidenced against one release SHA.
+
+All observations above were read-only. No staging or production migrations, grants, roles, credentials, Auth settings, data, Render configuration, or production deployments were changed.
