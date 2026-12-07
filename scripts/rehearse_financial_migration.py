@@ -21,15 +21,15 @@ def assert_null_safe_tenant_comparison_semantics(db):
     """Prove each NULL-vs-value tenant mismatch is detected by PostgreSQL."""
     mismatches = db.execute(
         """SELECT
-               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_payment,
-               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_invoice,
-               NULL::integer IS DISTINCT FROM 1::integer AS payment_student_vs_invoice,
-               1::integer IS DISTINCT FROM 1::integer AS equal_tenant_values,
+               NULL::integer IS DISTINCT FROM 11::integer AS allocation_school_null_vs_payment,
+               22::integer IS DISTINCT FROM NULL::integer AS allocation_school_invoice_vs_null,
+               NULL::integer IS DISTINCT FROM 33::integer AS payment_student_null_vs_invoice,
+               11::integer IS DISTINCT FROM 11::integer AS equal_tenant_values,
                NULL::integer IS DISTINCT FROM NULL::integer AS both_null
         """
     ).fetchone()
     assert mismatches == (True, True, True, False, False), (
-        "PostgreSQL NULL-safe comparison semantics changed: " + repr(mismatches)
+        "PostgreSQL NULL-safe comparison cases changed: " + repr(mismatches)
     )
 
 def run():
