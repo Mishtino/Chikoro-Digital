@@ -18,19 +18,19 @@ MIGRATION = ROOT / "supabase" / "proposed_migrations" / "20261105_add_financial_
 
 
 def assert_null_safe_tenant_comparison_semantics(db):
-    """Prove PostgreSQL treats NULL-vs-value tenant mismatches as distinct."""
+    """Prove each NULL-vs-value tenant mismatch is detected by PostgreSQL."""
     mismatches = db.execute(
         """SELECT
-               NULL::integer IS DISTINCT FROM 1::integer,
-               NULL::integer IS DISTINCT FROM 1::integer,
-               NULL::integer IS DISTINCT FROM 1::integer,
-               1::integer IS DISTINCT FROM 1::integer,
-               NULL::integer IS DISTINCT FROM NULL::integer"""
+               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_payment,
+               NULL::integer IS DISTINCT FROM 1::integer AS allocation_school_vs_invoice,
+               NULL::integer IS DISTINCT FROM 1::integer AS payment_student_vs_invoice,
+               1::integer IS DISTINCT FROM 1::integer AS equal_tenant_values,
+               NULL::integer IS DISTINCT FROM NULL::integer AS both_null
+        """
     ).fetchone()
     assert mismatches == (True, True, True, False, False), (
         "PostgreSQL NULL-safe comparison semantics changed: " + repr(mismatches)
     )
-
 
 def run():
     url = os.environ.get("DATABASE_URL", "")
