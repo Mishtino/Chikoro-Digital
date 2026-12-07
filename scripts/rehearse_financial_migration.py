@@ -55,16 +55,24 @@ def run():
         def assert_populated_financial_fixtures():
             # Fail closed if fixture edits accidentally turn this into an
             # empty-table DDL smoke test.
+            minimum_counts = {
+                "invoices": 3,
+                "payments": 2,
+                "payment_allocations": 1,
+            }
             counts = {
                 table: db.execute(f"SELECT count(*) FROM public.{table}").fetchone()[0]
-                for table in ("invoices", "payments", "payment_allocations")
+                for table in minimum_counts
             }
-            empty = [table for table, count in counts.items() if count < 1]
-            if empty:
+            insufficient = [
+                f"{table} ({counts[table]}/{minimum})"
+                for table, minimum in minimum_counts.items()
+                if counts[table] < minimum
+            ]
+            if insufficient:
                 raise RuntimeError(
-                    "Financial rehearsal requires populated fixtures in invoices, "
-                    "payments and payment_allocations; empty tables: "
-                    + ", ".join(empty)
+                    "Financial rehearsal fixture population is below the seeded "
+                    "minimum (actual/required): " + ", ".join(insufficient)
                 )
 
         assert_populated_financial_fixtures()
