@@ -4,6 +4,7 @@ These checks are static safety gates, not a substitute for running SQL against
 an isolated PostgreSQL staging clone.
 """
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
@@ -60,3 +61,28 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" not in sql
     assert "p.student_id <> i.student_id" not in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_financial_tenant_key_columns_remain_not_null_in_base_schema():
+    """Keep tenant join keys non-null; NULL semantics remain defense in depth."""
+    schema = (ROOT / "db" / "schema.sql").read_text(encoding="utf-8")
+
+    required = {
+        "invoices": ("school_id", "student_id"),
+        "payments": ("school_id", "student_id"),
+        "payment_allocations": ("school_id", "payment_id", "invoice_id"),
+    }
+    for table, columns in required.items():
+        match = re.search(
+            rf"CREATE TABLE IF NOT EXISTS {table} \\((.*?)\\n\\);",
+            schema,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        assert match, f"Missing base table definition: {table}"
+        definition = match.group(1)
+        for column in columns:
+            assert re.search(
+                rf"^\\s*{re.escape(column)}\\s+[^,\\n]+\\s+NOT NULL(?:\\s|,|$)",
+                definition,
+                flags=re.IGNORECASE | re.MULTILINE,
+            ), f"{table}.{column} must remain NOT NULL"
