@@ -86,6 +86,13 @@ def run():
                     AND p.id=NULLIF(current_setting('request.jwt.claim.sub',true),'')::uuid))"""))
                 install_finance_read_policies(connection, role)
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
+                # Exercise the production preflight against the effective
+                # restricted role, not only a mocked catalog response.
+                from app.database_role_guard import require_least_privilege_runtime_role
+                inspected_role = require_least_privilege_runtime_role(connection)
+                assert inspected_role.name == role
+                assert not inspected_role.is_superuser
+                assert not inspected_role.bypasses_rls
                 assert connection.scalar(text("SELECT current_user")) == role
                 assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False,False)
 
