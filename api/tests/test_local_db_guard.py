@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import patch, Mock
 
 from scripts import local_db_guard
-
 from scripts.local_db_guard import validate_database_url
 
 
@@ -51,7 +50,6 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         )
         self.assertFalse(ok)
 
-
     def test_rejects_other_loopback_host_and_invalid_port(self):
         for url in (
             "postgresql://user:pass@127.0.0.2:55432/chikoro_local",
@@ -79,6 +77,35 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         with patch.object(local_db_guard.subprocess, "run") as run:
             self.assertEqual(local_db_guard.main(["--"]), 2)
             run.assert_not_called()
+
+    def test_rejects_supabase_neon_and_private_network_hosts(self):
+        for host in (
+            "db.example.supabase.co",
+            "ep-example.eu-central-1.aws.neon.tech",
+            "10.0.0.12",
+        ):
+            with self.subTest(host=host):
+                ok, message = validate_database_url(
+                    f"postgresql://user:secret@{host}:55432/chikoro_local"
+                )
+                self.assertFalse(ok)
+                self.assertIn("non-local", message)
+
+    def test_rejects_libpq_query_parameter_host_override(self):
+        ok, message = validate_database_url(
+            "postgresql://user:secret@localhost:55432/chikoro_local?host=db.example.supabase.co"
+        )
+        self.assertFalse(ok)
+        self.assertIn("Query parameters", message)
+
+    def test_rejects_uri_fragment_wrong_port_and_wrong_database(self):
+        for url in (
+            "postgresql://user:secret@localhost:55432/chikoro_local#remote",
+            "postgresql://user:secret@localhost:5432/chikoro_local",
+            "postgresql://user:secret@localhost:55432/postgres",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(validate_database_url(url)[0])
 
 
 if __name__ == "__main__":
