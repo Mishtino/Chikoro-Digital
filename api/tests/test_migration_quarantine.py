@@ -79,3 +79,7 @@ def test_financial_rehearsal_uses_populated_fixtures_and_full_row_snapshots():
     assert "successful migration rewrote financial data" in script
     assert "set chikoro_rehearsal_empty_database=yes for an empty local test database" in script
     assert "chikoro_rehearsal_empty_database" in script
+    assert "def assert_populated_financial_fixtures()" in script
+    assert "select count(*) from public.{table}" in script
+    assert "assert_populated_financial_fixtures()" in script
+    assert "financial rehearsal requires populated fixtures" in script
