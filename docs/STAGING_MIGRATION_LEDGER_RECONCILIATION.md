@@ -15,6 +15,19 @@ The connected **Chikoro Digital Staging** project reports five applied migration
 
 The repository's canonical `supabase/migrations/` directory contains the four historical identity/API migrations, not the staging baseline. The baseline is an environment-specific staging bootstrap record and must not be silently copied into the canonical production migration chain or fabricated in another environment.
 
+## Canonical migration identity
+
+The four repository migration files corresponding to the historical identity/API chain are:
+
+| Version | Migration |
+|---|---|
+| `20261104074727` | `create_profiles_identity_foundation` |
+| `20261104082848` | `lock_down_public_data_api` |
+| `20261104082933` | `add_verified_guardian_link_foundation` |
+| `20261104083032` | `add_guardian_activation_fields` |
+
+These repository filenames and the staging ledger versions are distinct identifiers in the currently recovered history. Do not infer that similarly named entries have identical SQL or checksums. Compare exact definitions before any reconciliation or replay.
+
 ## Required interpretation
 
 - The four-file canonical-chain assertion in `api/tests/test_migration_quarantine.py` describes the recovered historical chain; it is not a complete assertion of every environment's ledger.
