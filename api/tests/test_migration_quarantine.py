@@ -74,7 +74,7 @@ def test_financial_tenant_key_columns_remain_not_null_in_base_schema():
     }
     for table, columns in required.items():
         match = re.search(
-            rf"CREATE TABLE IF NOT EXISTS {table} \\((.*?)\\n\\);",
+            rf"CREATE TABLE IF NOT EXISTS {table} \((.*?)\n\);",
             schema,
             flags=re.IGNORECASE | re.DOTALL,
         )
@@ -82,7 +82,7 @@ def test_financial_tenant_key_columns_remain_not_null_in_base_schema():
         definition = match.group(1)
         for column in columns:
             assert re.search(
-                rf"^\\s*{re.escape(column)}\\s+[^,\\n]+\\s+NOT NULL(?:\\s|,|$)",
+                rf"^\s*{re.escape(column)}\s+[^,\n]+\s+NOT NULL(?:\s|,|$)",
                 definition,
                 flags=re.IGNORECASE | re.MULTILINE,
             ), f"{table}.{column} must remain NOT NULL"
