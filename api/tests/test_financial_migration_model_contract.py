@@ -3,7 +3,6 @@
 This is a static contract test. It does not connect to or modify Supabase.
 The disposable PostgreSQL rehearsal remains the authority for DDL behavior.
 """
-import re
 from pathlib import Path
 
 from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
@@ -20,7 +19,7 @@ PROPOSAL = (
 
 
 def _normalized(sql: str) -> str:
-    return re.sub(r"\\s+", " ", sql.lower()).strip()
+    return " ".join(sql.lower().split())
 
 
 def _unique_constraints(model):
