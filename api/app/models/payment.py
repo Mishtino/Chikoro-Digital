@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, String, ForeignKey, Numeric, Boolean, Date, UniqueConstraint, ForeignKeyConstraint
+from sqlalchemy import Column, DateTime, Integer, String, ForeignKey, Numeric, Boolean, Date, UniqueConstraint, ForeignKeyConstraint, select, event
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -90,6 +90,27 @@ class PaymentAllocation(Base):
             name="fk_payment_allocation_invoice_school_student",
         ),
     )
+
+
+@event.listens_for(PaymentAllocation, "before_insert")
+def _populate_allocation_student_id(_mapper, connection, allocation):
+    """Preserve legacy ORM constructors while deriving tenant identity from the invoice.
+
+    The composite payment foreign key still independently verifies that the payment
+    belongs to this same student and school in databases enforcing the model constraints.
+    """
+    if allocation.student_id is not None:
+        return
+
+    invoice_student_id = connection.execute(
+        select(Invoice.student_id).where(
+            Invoice.id == allocation.invoice_id,
+            Invoice.school_id == allocation.school_id,
+        )
+    ).scalar_one_or_none()
+
+    if invoice_student_id is not None:
+        allocation.student_id = invoice_student_id
 
 
 class Receipt(Base):
