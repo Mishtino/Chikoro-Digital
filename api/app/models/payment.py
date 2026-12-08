@@ -29,6 +29,7 @@ class Invoice(Base):
     __table_args__ = (
         UniqueConstraint("school_id", "invoice_number", name="uq_invoice_number_per_school"),
         UniqueConstraint("school_id", "id", name="uq_invoice_school_id_id"),
+        UniqueConstraint("school_id", "student_id", "id", name="uq_invoice_school_student_id"),
         UniqueConstraint("school_id", "student_id", "term_id", name="uq_invoice_student_term_per_school"),
     )
 
@@ -62,6 +63,7 @@ class Payment(Base):
     __table_args__ = (
         UniqueConstraint("school_id", "reference", name="uq_payment_reference_per_school"),
         UniqueConstraint("school_id", "id", name="uq_payment_school_id_id"),
+        UniqueConstraint("school_id", "student_id", "id", name="uq_payment_school_student_id"),
     )
 
 
@@ -70,14 +72,23 @@ class PaymentAllocation(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     school_id = Column(Integer, ForeignKey("schools.id"), nullable=False, index=True)
+    student_id = Column(Integer, nullable=False, index=True)
     payment_id = Column(Integer, ForeignKey("payments.id"), nullable=False, index=True)
     invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False, index=True)
     amount = Column(Numeric(12, 2), nullable=False)
 
     __table_args__ = (
         UniqueConstraint("payment_id", "invoice_id", name="uq_payment_allocation_per_invoice"),
-        ForeignKeyConstraint(["school_id", "payment_id"], ["payments.school_id", "payments.id"], name="fk_payment_allocation_payment_school"),
-        ForeignKeyConstraint(["school_id", "invoice_id"], ["invoices.school_id", "invoices.id"], name="fk_payment_allocation_invoice_school"),
+        ForeignKeyConstraint(
+            ["school_id", "student_id", "payment_id"],
+            ["payments.school_id", "payments.student_id", "payments.id"],
+            name="fk_payment_allocation_payment_school_student",
+        ),
+        ForeignKeyConstraint(
+            ["school_id", "student_id", "invoice_id"],
+            ["invoices.school_id", "invoices.student_id", "invoices.id"],
+            name="fk_payment_allocation_invoice_school_student",
+        ),
     )
 
 
