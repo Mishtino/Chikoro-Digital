@@ -21,8 +21,12 @@ def validate_staging_database_url(database_url: str, approval: str) -> None:
         raise ValueError("Staging audit requires PostgreSQL TLS (sslmode=require or stronger)")
 
 
-def evaluate_finance_rls_catalog(rows, allocation_has_student_id: bool) -> dict:
-    """Evaluate catalog rows without making assumptions about policy contents."""
+def evaluate_finance_rls_catalog(
+    rows,
+    allocation_has_student_id: bool,
+    tenant_scope_verified: bool = False,
+) -> dict:
+    """Evaluate catalog state; policy presence alone never proves tenant isolation."""
     by_name = {row["table_name"]: row for row in rows}
     blocking = []
     warnings = []
@@ -55,9 +59,18 @@ def evaluate_finance_rls_catalog(rows, allocation_has_student_id: bool) -> dict:
             "integrity is enforced by immutable/validated database constraints"
         )
 
+    if not tenant_scope_verified and not any(
+        finding.startswith("No RLS policies exist on ") for finding in blocking
+    ):
+        blocking.append(
+            "Tenant scope is unverified: policy presence is not proof of school isolation; "
+            "run two-school restricted-role access tests"
+        )
+
     return {
         "ready": not blocking,
         "blocking_findings": blocking,
         "warnings": warnings,
+        "tenant_scope_verified": bool(tenant_scope_verified),
         "tables": tables,
     }
