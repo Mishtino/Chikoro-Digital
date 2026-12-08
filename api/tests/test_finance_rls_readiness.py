@@ -17,12 +17,25 @@ def catalog_rows(*, policies=1, enabled=True, forced=True):
     ]
 
 
-def test_audit_accepts_enabled_financial_rls_with_policies():
-    report = evaluate_finance_rls_catalog(catalog_rows(), allocation_has_student_id=True)
+def test_audit_accepts_financial_rls_only_after_tenant_scope_verification():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True
+    )
 
     assert report["ready"] is True
     assert report["blocking_findings"] == []
     assert report["warnings"] == []
+    assert report["tenant_scope_verified"] is True
+
+
+def test_policy_presence_alone_does_not_prove_tenant_isolation():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True
+    )
+
+    assert report["ready"] is False
+    assert any("policy presence is not proof" in item for item in report["blocking_findings"])
+    assert report["tenant_scope_verified"] is False
 
 
 def test_audit_blocks_when_any_financial_table_has_no_policy():
@@ -42,12 +55,13 @@ def test_audit_blocks_when_rls_is_disabled():
     )
 
     assert report["ready"] is False
-    assert len(report["blocking_findings"]) == len(FINANCIAL_TABLES)
+    assert len(report["blocking_findings"]) == len(FINANCIAL_TABLES) + 1
 
 
 def test_audit_warns_when_force_rls_is_not_enabled():
     report = evaluate_finance_rls_catalog(
-        catalog_rows(forced=False), allocation_has_student_id=True
+        catalog_rows(forced=False), allocation_has_student_id=True,
+        tenant_scope_verified=True,
     )
 
     assert report["ready"] is True
