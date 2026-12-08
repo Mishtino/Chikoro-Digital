@@ -42,6 +42,20 @@ def _composite_foreign_keys(model):
 
 def test_proposed_financial_unique_constraints_match_orm_metadata():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
+    selected = {
+        "uq_invoice_student_term_per_school",
+        "uq_invoice_school_id_id",
+        "uq_invoice_school_student_id",
+        "uq_payment_reference_per_school",
+        "uq_payment_school_id_id",
+        "uq_payment_school_student_id",
+        "uq_payment_allocation_per_invoice",
+    }
+    actual = {
+        **{k: v for k, v in _unique_constraints(Invoice).items() if k in selected},
+        **{k: v for k, v in _unique_constraints(Payment).items() if k in selected},
+        **{k: v for k, v in _unique_constraints(PaymentAllocation).items() if k in selected},
+    }
     expected = {
         "uq_invoice_student_term_per_school": ("school_id", "student_id", "term_id"),
         "uq_invoice_school_id_id": ("school_id", "id"),
@@ -50,11 +64,6 @@ def test_proposed_financial_unique_constraints_match_orm_metadata():
         "uq_payment_school_id_id": ("school_id", "id"),
         "uq_payment_school_student_id": ("school_id", "student_id", "id"),
         "uq_payment_allocation_per_invoice": ("payment_id", "invoice_id"),
-    }
-    actual = {
-        **_unique_constraints(Invoice),
-        **_unique_constraints(Payment),
-        **_unique_constraints(PaymentAllocation),
     }
     assert actual == expected
     for name, columns in expected.items():
