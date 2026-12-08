@@ -94,7 +94,7 @@ def test_target_guard_rejects_production_or_unknown_database_host():
     try:
         validate_staging_database_url(production, "yes")
     except ValueError as exc:
-        assert "outside the designated Chikoro Digital staging" in str(exc)
+        assert "outside the designated Chikoro staging project" in str(exc)
     else:
         raise AssertionError("Audit must refuse production database hosts")
 
