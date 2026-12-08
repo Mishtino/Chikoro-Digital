@@ -8,30 +8,14 @@ BEGIN;
 
 DO $$
 BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conrelid = 'public.invoices'::regclass
-          AND conname = 'uq_invoice_student_term_per_school'
-    ) THEN
-        RAISE EXCEPTION
-            'uq_invoice_student_term_per_school already exists; inspect before applying';
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_student_term_per_school') THEN
+        RAISE EXCEPTION 'uq_invoice_student_term_per_school already exists; inspect before applying';
     END IF;
-    IF EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conrelid = 'public.payments'::regclass
-          AND conname = 'uq_payment_reference_per_school'
-    ) THEN
-        RAISE EXCEPTION
-            'uq_payment_reference_per_school already exists; inspect before applying';
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_reference_per_school') THEN
+        RAISE EXCEPTION 'uq_payment_reference_per_school already exists; inspect before applying';
     END IF;
-    IF EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conrelid = 'public.payment_allocations'::regclass
-          AND conname = 'uq_payment_allocation_per_invoice'
-    ) THEN
-        RAISE EXCEPTION
-            'uq_payment_allocation_per_invoice already exists; inspect before applying';
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payment_allocations'::regclass AND conname = 'uq_payment_allocation_per_invoice') THEN
+        RAISE EXCEPTION 'uq_payment_allocation_per_invoice already exists; inspect before applying';
     END IF;
 END
 $$;
@@ -81,11 +65,13 @@ ALTER TABLE public.payments
     UNIQUE (school_id, reference);
 
 ALTER TABLE public.invoices
-    ADD CONSTRAINT uq_invoice_school_student_id
-    UNIQUE (school_id, student_id, id);
+    ADD CONSTRAINT uq_invoice_school_id_id UNIQUE (school_id, id);
 ALTER TABLE public.payments
-    ADD CONSTRAINT uq_payment_school_student_id
-    UNIQUE (school_id, student_id, id);
+    ADD CONSTRAINT uq_payment_school_id_id UNIQUE (school_id, id);
+ALTER TABLE public.invoices
+    ADD CONSTRAINT uq_invoice_school_student_id UNIQUE (school_id, student_id, id);
+ALTER TABLE public.payments
+    ADD CONSTRAINT uq_payment_school_student_id UNIQUE (school_id, student_id, id);
 
 ALTER TABLE public.payment_allocations
     ADD COLUMN student_id integer;
@@ -98,10 +84,7 @@ WHERE p.id = pa.payment_id
 
 DO $$
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM public.payment_allocations
-        WHERE student_id IS NULL
-    ) THEN
+    IF EXISTS (SELECT 1 FROM public.payment_allocations WHERE student_id IS NULL) THEN
         RAISE EXCEPTION 'Could not safely backfill allocation student identity';
     END IF;
 END
