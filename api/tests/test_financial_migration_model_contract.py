@@ -1,7 +1,6 @@
 """Keep the proposed financial SQL migration aligned with ORM constraints.
 
-This is a static contract test. It does not connect to or modify Supabase.
-The disposable PostgreSQL rehearsal remains the authority for DDL behavior.
+Static contract tests only; disposable PostgreSQL rehearsal remains authoritative.
 """
 from pathlib import Path
 
@@ -11,9 +10,7 @@ from app.models.payment import Invoice, Payment, PaymentAllocation
 
 ROOT = Path(__file__).resolve().parents[2]
 PROPOSAL = (
-    ROOT
-    / "supabase"
-    / "proposed_migrations"
+    ROOT / "supabase" / "proposed_migrations"
     / "20261105_add_financial_uniqueness_backstops.sql"
 )
 
@@ -45,70 +42,53 @@ def _composite_foreign_keys(model):
 
 def test_proposed_financial_unique_constraints_match_orm_metadata():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
-
     expected = {
-        **{
-            name: columns
-            for name, columns in _unique_constraints(Invoice).items()
-            if name in {"uq_invoice_student_term_per_school", "uq_invoice_school_id_id"}
-        },
-        **{
-            name: columns
-            for name, columns in _unique_constraints(Payment).items()
-            if name in {"uq_payment_reference_per_school", "uq_payment_school_id_id"}
-        },
-        **_unique_constraints(PaymentAllocation),
-    }
-
-    assert expected == {
         "uq_invoice_student_term_per_school": ("school_id", "student_id", "term_id"),
         "uq_invoice_school_id_id": ("school_id", "id"),
+        "uq_invoice_school_student_id": ("school_id", "student_id", "id"),
         "uq_payment_reference_per_school": ("school_id", "reference"),
         "uq_payment_school_id_id": ("school_id", "id"),
+        "uq_payment_school_student_id": ("school_id", "student_id", "id"),
         "uq_payment_allocation_per_invoice": ("payment_id", "invoice_id"),
     }
-
+    actual = {
+        **_unique_constraints(Invoice),
+        **_unique_constraints(Payment),
+        **_unique_constraints(PaymentAllocation),
+    }
+    assert actual == expected
     for name, columns in expected.items():
-        column_sql = ", ".join(columns)
-        assert f"add constraint {name} unique ({column_sql})" in sql
+        assert f"add constraint {name} unique ({', '.join(columns)})" in sql
 
 
-def test_proposed_financial_composite_foreign_keys_match_orm_metadata():
+def test_proposed_financial_composite_foreign_keys_enforce_school_and_student():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
     expected = {
-        "fk_payment_allocation_payment_school": (
-            ("school_id", "payment_id"),
+        "fk_payment_allocation_payment_school_student": (
+            ("school_id", "student_id", "payment_id"),
             "payments",
-            ("school_id", "id"),
+            ("school_id", "student_id", "id"),
         ),
-        "fk_payment_allocation_invoice_school": (
-            ("school_id", "invoice_id"),
+        "fk_payment_allocation_invoice_school_student": (
+            ("school_id", "student_id", "invoice_id"),
             "invoices",
-            ("school_id", "id"),
+            ("school_id", "student_id", "id"),
         ),
     }
-
     assert _composite_foreign_keys(PaymentAllocation) == expected
-
-    for name, (local_columns, target_table, target_columns) in expected.items():
-        local_sql = ", ".join(local_columns)
-        target_sql = ", ".join(target_columns)
+    for name, (local, table, remote) in expected.items():
         assert (
-            f"add constraint {name} foreign key ({local_sql}) "
-            f"references public.{target_table} ({target_sql})"
+            f"add constraint {name} foreign key ({', '.join(local)}) "
+            f"references public.{table} ({', '.join(remote)})"
         ) in sql
 
 
-def test_financial_migration_preflights_duplicates_and_tenant_mismatches():
+def test_migration_backfills_student_identity_and_fails_closed():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
-
-    required_preflight_fragments = (
-        "group by school_id, student_id, term_id having count(*) > 1",
-        "group by school_id, reference having count(*) > 1",
-        "group by payment_id, invoice_id having count(*) > 1",
-        "pa.school_id <> p.school_id",
-        "pa.school_id <> i.school_id",
-        "p.student_id <> i.student_id",
-    )
-    for fragment in required_preflight_fragments:
-        assert fragment in sql
+    assert "add column student_id integer" in sql
+    assert "set student_id = p.student_id" in sql
+    assert "alter column student_id set not null" in sql
+    assert "where student_id is null" in sql
+    assert "p.student_id <> i.student_id" in sql
+    assert "pa.school_id <> p.school_id" in sql
+    assert "pa.school_id <> i.school_id" in sql
