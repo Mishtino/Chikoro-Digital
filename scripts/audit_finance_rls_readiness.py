@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
@@ -25,7 +26,9 @@ def main() -> int:
         database_url, os.environ.get("CHIKORO_STAGING_RLS_AUDIT", "")
     )
 
-    engine = create_engine(database_url, pool_pre_ping=True, connect_args={"connect_timeout": 8})
+    # The API dependency set installs psycopg v3, not psycopg2.
+    engine_url = make_url(database_url).set(drivername="postgresql+psycopg")
+    engine = create_engine(engine_url, pool_pre_ping=True, connect_args={"connect_timeout": 8})
     try:
         with engine.connect() as connection:
             rows = connection.execute(text("""
