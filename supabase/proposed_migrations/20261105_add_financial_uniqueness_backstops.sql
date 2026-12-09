@@ -47,6 +47,8 @@ BEGIN
         FROM public.payment_allocations pa
         JOIN public.payments p ON p.id = pa.payment_id
         JOIN public.invoices i ON i.id = pa.invoice_id
+        -- IS DISTINCT FROM is required here: ordinary <> comparisons return UNKNOWN for NULLs.
+        -- Treat a missing tenant/student identity as a mismatch and abort before adding constraints.
         WHERE pa.school_id IS DISTINCT FROM p.school_id
            OR pa.school_id IS DISTINCT FROM i.school_id
            OR p.school_id IS DISTINCT FROM i.school_id
