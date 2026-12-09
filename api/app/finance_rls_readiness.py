@@ -21,6 +21,31 @@ def validate_staging_database_url(database_url: str, approval: str) -> None:
         raise ValueError("Staging audit requires PostgreSQL TLS (sslmode=require or stronger)")
 
 
+def evaluate_runtime_role(row: dict) -> dict:
+    """Fail closed unless the effective database identity is non-privileged."""
+    role = str(row.get("role_name") or "")
+    is_superuser = bool(row.get("is_superuser"))
+    bypass_rls = bool(row.get("bypass_rls"))
+    can_login = bool(row.get("can_login"))
+    blocking = []
+    if not role:
+        blocking.append("Effective database role could not be identified")
+    if is_superuser:
+        blocking.append(f"Effective database role {role!r} is SUPERUSER")
+    if bypass_rls:
+        blocking.append(f"Effective database role {role!r} has BYPASSRLS")
+    if not can_login:
+        blocking.append(f"Effective database role {role!r} cannot LOGIN")
+    return {
+        "role_name": role or None,
+        "is_superuser": is_superuser,
+        "bypass_rls": bypass_rls,
+        "can_login": can_login,
+        "ready": bool(role) and not blocking,
+        "blocking_findings": blocking,
+    }
+
+
 def evaluate_finance_rls_catalog(rows, allocation_has_student_id: bool) -> dict:
     """Evaluate catalog state without claiming to prove tenant isolation.
 
