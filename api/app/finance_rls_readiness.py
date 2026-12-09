@@ -21,12 +21,14 @@ def validate_staging_database_url(database_url: str, approval: str) -> None:
         raise ValueError("Staging audit requires PostgreSQL TLS (sslmode=require or stronger)")
 
 
-def evaluate_finance_rls_catalog(
-    rows,
-    allocation_has_student_id: bool,
-    tenant_scope_verified: bool = False,
-) -> dict:
-    """Evaluate catalog state; policy presence alone never proves tenant isolation."""
+def evaluate_finance_rls_catalog(rows, allocation_has_student_id: bool) -> dict:
+    """Evaluate catalog state without claiming to prove tenant isolation.
+
+    Catalog metadata cannot establish that policy expressions isolate schools.
+    This read-only evaluator therefore never accepts a caller-supplied Boolean
+    as proof. A separate, authenticated two-school integration test must be
+    designed and reviewed before this gate can ever report READY.
+    """
     by_name = {row["table_name"]: row for row in rows}
     blocking = []
     warnings = []
@@ -59,18 +61,15 @@ def evaluate_finance_rls_catalog(
             "integrity is enforced by immutable/validated database constraints"
         )
 
-    if not tenant_scope_verified and not any(
-        finding.startswith("No RLS policies exist on ") for finding in blocking
-    ):
-        blocking.append(
-            "Tenant scope is unverified: policy presence is not proof of school isolation; "
-            "run two-school restricted-role access tests"
-        )
+    blocking.append(
+        "Tenant isolation is NOT verified by this catalog-only audit; "
+        "a separately reviewed two-school restricted-role integration test is required"
+    )
 
     return {
-        "ready": not blocking,
+        "ready": False,
         "blocking_findings": blocking,
         "warnings": warnings,
-        "tenant_scope_verified": bool(tenant_scope_verified),
+        "tenant_scope_verified": False,
         "tables": tables,
     }
