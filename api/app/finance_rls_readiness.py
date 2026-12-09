@@ -98,3 +98,36 @@ def evaluate_finance_rls_catalog(rows, allocation_has_student_id: bool) -> dict:
         "tenant_scope_verified": False,
         "tables": tables,
     }
+
+
+
+def evaluate_privileged_role_memberships(rows) -> dict:
+    """Fail closed when the effective role can SET ROLE to a privileged role.
+
+    The query feeding this evaluator uses pg_has_role(..., 'MEMBER'), which
+    includes indirect memberships. Memberships are treated conservatively:
+    even when a privileged role is not currently active, its availability to
+    the application identity is an avoidable escalation path.
+    """
+    blocking = []
+    memberships = []
+    for row in rows:
+        role = str(row.get("role_name") or "")
+        is_superuser = bool(row.get("is_superuser"))
+        bypass_rls = bool(row.get("bypass_rls"))
+        memberships.append({
+            "role_name": role or None,
+            "is_superuser": is_superuser,
+            "bypass_rls": bypass_rls,
+        })
+        if not role:
+            blocking.append("A privileged role membership has no identifiable role name")
+        if is_superuser:
+            blocking.append(f"Effective database identity is a member of SUPERUSER role {role!r}")
+        if bypass_rls:
+            blocking.append(f"Effective database identity is a member of BYPASSRLS role {role!r}")
+    return {
+        "ready": not blocking,
+        "privileged_memberships": memberships,
+        "blocking_findings": blocking,
+    }
