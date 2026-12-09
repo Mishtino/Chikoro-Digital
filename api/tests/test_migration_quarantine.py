@@ -61,4 +61,4 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" not in sql
     assert "p.school_id <> i.school_id" not in sql
     assert "p.student_id <> i.student_id" not in sql
-    assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+    assert "raise exception 'cross-school or cross-student allocations exist" in sql
