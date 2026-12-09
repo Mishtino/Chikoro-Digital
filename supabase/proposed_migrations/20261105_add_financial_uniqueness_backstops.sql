@@ -7,15 +7,51 @@
 BEGIN;
 
 DO $$
+DECLARE
+    existing_definition text;
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_student_term_per_school') THEN
-        RAISE EXCEPTION 'uq_invoice_student_term_per_school already exists; inspect before applying';
+    -- Accept pre-existing constraints only when their full definitions match.
+    -- A same-name constraint with different columns must stop the rehearsal.
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_student_term_per_school';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, student_id, term_id)' THEN
+        RAISE EXCEPTION 'uq_invoice_student_term_per_school has unexpected definition: %', existing_definition;
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_reference_per_school') THEN
-        RAISE EXCEPTION 'uq_payment_reference_per_school already exists; inspect before applying';
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_reference_per_school';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, reference)' THEN
+        RAISE EXCEPTION 'uq_payment_reference_per_school has unexpected definition: %', existing_definition;
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payment_allocations'::regclass AND conname = 'uq_payment_allocation_per_invoice') THEN
-        RAISE EXCEPTION 'uq_payment_allocation_per_invoice already exists; inspect before applying';
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.payment_allocations'::regclass AND conname = 'uq_payment_allocation_per_invoice';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (payment_id, invoice_id)' THEN
+        RAISE EXCEPTION 'uq_payment_allocation_per_invoice has unexpected definition: %', existing_definition;
+    END IF;
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_school_id_id';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, id)' THEN
+        RAISE EXCEPTION 'uq_invoice_school_id_id has unexpected definition: %', existing_definition;
+    END IF;
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_school_id_id';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, id)' THEN
+        RAISE EXCEPTION 'uq_payment_school_id_id has unexpected definition: %', existing_definition;
+    END IF;
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_school_student_id';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, student_id, id)' THEN
+        RAISE EXCEPTION 'uq_invoice_school_student_id has unexpected definition: %', existing_definition;
+    END IF;
+
+    SELECT pg_get_constraintdef(oid) INTO existing_definition FROM pg_constraint
+    WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_school_student_id';
+    IF existing_definition IS NOT NULL AND existing_definition <> 'UNIQUE (school_id, student_id, id)' THEN
+        RAISE EXCEPTION 'uq_payment_school_student_id has unexpected definition: %', existing_definition;
     END IF;
 END
 $$;
@@ -59,24 +95,30 @@ BEGIN
 END
 $$;
 
-ALTER TABLE public.invoices
-    ADD CONSTRAINT uq_invoice_student_term_per_school
-    UNIQUE (school_id, student_id, term_id);
-ALTER TABLE public.payments
-    ADD CONSTRAINT uq_payment_reference_per_school
-    UNIQUE (school_id, reference);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_student_term_per_school') THEN
+        ALTER TABLE public.invoices ADD CONSTRAINT uq_invoice_student_term_per_school UNIQUE (school_id, student_id, term_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_reference_per_school') THEN
+        ALTER TABLE public.payments ADD CONSTRAINT uq_payment_reference_per_school UNIQUE (school_id, reference);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_school_id_id') THEN
+        ALTER TABLE public.invoices ADD CONSTRAINT uq_invoice_school_id_id UNIQUE (school_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_school_id_id') THEN
+        ALTER TABLE public.payments ADD CONSTRAINT uq_payment_school_id_id UNIQUE (school_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_school_student_id') THEN
+        ALTER TABLE public.invoices ADD CONSTRAINT uq_invoice_school_student_id UNIQUE (school_id, student_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payment_school_student_id') THEN
+        ALTER TABLE public.payments ADD CONSTRAINT uq_payment_school_student_id UNIQUE (school_id, student_id, id);
+    END IF;
+END
+$$;
 
-ALTER TABLE public.invoices
-    ADD CONSTRAINT uq_invoice_school_id_id UNIQUE (school_id, id);
-ALTER TABLE public.payments
-    ADD CONSTRAINT uq_payment_school_id_id UNIQUE (school_id, id);
-ALTER TABLE public.invoices
-    ADD CONSTRAINT uq_invoice_school_student_id UNIQUE (school_id, student_id, id);
-ALTER TABLE public.payments
-    ADD CONSTRAINT uq_payment_school_student_id UNIQUE (school_id, student_id, id);
-
-ALTER TABLE public.payment_allocations
-    ADD COLUMN student_id integer;
+ALTER TABLE public.payment_allocations ADD COLUMN IF NOT EXISTS student_id integer;
 
 UPDATE public.payment_allocations pa
 SET student_id = p.student_id
