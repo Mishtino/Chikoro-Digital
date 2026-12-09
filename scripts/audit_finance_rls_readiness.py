@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 from app.finance_rls_readiness import (  # noqa: E402
     evaluate_finance_rls_catalog,
     evaluate_runtime_role,
+    evaluate_privileged_role_memberships,
     validate_staging_database_url,
 )
 
@@ -64,13 +65,28 @@ def main() -> int:
                 FROM pg_roles AS r
                 WHERE r.rolname = current_user
             """)).mappings().one_or_none()
+            privileged_memberships = connection.execute(text("""
+                SELECT r.rolname AS role_name,
+                       r.rolsuper AS is_superuser,
+                       r.rolbypassrls AS bypass_rls
+                FROM pg_roles AS r
+                WHERE r.rolname <> current_user
+                  AND (r.rolsuper OR r.rolbypassrls)
+                  AND pg_has_role(current_user, r.oid, 'MEMBER')
+                ORDER BY r.rolname
+            """)).mappings().all()
 
         report = evaluate_finance_rls_catalog(rows, allocation_has_student_id)
         role_report = evaluate_runtime_role(dict(role_row) if role_row else {})
+        membership_report = evaluate_privileged_role_memberships(
+            [dict(row) for row in privileged_memberships]
+        )
         report["effective_database_role"] = role_report
+        report["privileged_role_memberships"] = membership_report
         report["blocking_findings"].extend(role_report["blocking_findings"])
+        report["blocking_findings"].extend(membership_report["blocking_findings"])
         print(json.dumps(report, indent=2, sort_keys=True))
-        return 0 if report["ready"] and role_report["ready"] else 2
+        return 0 if report["ready"] and role_report["ready"] and membership_report["ready"] else 2
     finally:
         engine.dispose()
 
