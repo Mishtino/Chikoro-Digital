@@ -6,7 +6,7 @@
 
 BEGIN;
 
-DO $
+DO $$
 DECLARE
     existing_definition text;
 BEGIN
@@ -54,7 +54,7 @@ BEGIN
         RAISE EXCEPTION 'uq_payment_school_student_id has unexpected definition: %', existing_definition;
     END IF;
 END
-$;
+$$;
 
 DO $$
 BEGIN
@@ -95,7 +95,7 @@ BEGIN
 END
 $$;
 
-DO $
+DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.invoices'::regclass AND conname = 'uq_invoice_student_term_per_school') THEN
         ALTER TABLE public.invoices ADD CONSTRAINT uq_invoice_student_term_per_school UNIQUE (school_id, student_id, term_id);
@@ -116,10 +116,19 @@ BEGIN
         ALTER TABLE public.payments ADD CONSTRAINT uq_payment_school_student_id UNIQUE (school_id, student_id, id);
     END IF;
 END
-$;
+$$;
 
-ALTER TABLE public.payment_allocations
-    ADD COLUMN student_id integer;
+DO $
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_allocations' AND column_name = 'student_id') THEN
+        ALTER TABLE public.payment_allocations ADD COLUMN student_id integer;
+    ELSE
+        IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_allocations' AND column_name = 'student_id') <> 'integer' THEN
+            RAISE EXCEPTION 'payment_allocations.student_id exists with an unexpected type';
+        END IF;
+    END IF;
+END
+$;
 
 UPDATE public.payment_allocations pa
 SET student_id = p.student_id
