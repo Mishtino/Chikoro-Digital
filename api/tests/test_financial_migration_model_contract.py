@@ -108,3 +108,15 @@ def test_migration_backfills_student_identity_and_fails_closed():
     assert "p.student_id <> i.student_id" not in sql
     assert "pa.school_id <> p.school_id" not in sql
     assert "pa.school_id <> i.school_id" not in sql
+def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
+    sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
+    # Rehearsal schemas may already have exact ORM constraints. The migration
+    # must accept exact definitions, reject same-name mismatches, and add only
+    # missing constraints.
+    assert "pg_get_constraintdef(oid)" in sql
+    assert "existing_definition <> 'unique (school_id, student_id, term_id)'" in sql
+    assert "existing_definition <> 'unique (school_id, reference)'" in sql
+    assert "existing_definition <> 'unique (payment_id, invoice_id)'" in sql
+    assert "if not exists (select 1 from pg_constraint" in sql
+    assert "uq_invoice_school_student_id" in sql
+    assert "uq_payment_school_student_id" in sql
