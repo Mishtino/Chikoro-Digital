@@ -1,4 +1,4 @@
-"""Read-only audit of financial RLS state in the designated staging database.
+"""Read-only audit of financial RLS state and effective role in staging.
 
 Requires CHIKORO_STAGING_RLS_AUDIT=yes and a TLS-protected DATABASE_URL whose
 host is the known Chikoro Digital staging database. This script issues SELECTs
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
 
 from app.finance_rls_readiness import (  # noqa: E402
     evaluate_finance_rls_catalog,
+    evaluate_runtime_role,
     validate_staging_database_url,
 )
 
@@ -55,10 +56,21 @@ def main() -> int:
                       AND column_name = 'student_id'
                 )
             """)).scalar_one()
+            role_row = connection.execute(text("""
+                SELECT current_user AS role_name,
+                       r.rolsuper AS is_superuser,
+                       r.rolbypassrls AS bypass_rls,
+                       r.rolcanlogin AS can_login
+                FROM pg_roles AS r
+                WHERE r.rolname = current_user
+            """)).mappings().one_or_none()
 
         report = evaluate_finance_rls_catalog(rows, allocation_has_student_id)
+        role_report = evaluate_runtime_role(dict(role_row) if role_row else {})
+        report["effective_database_role"] = role_report
+        report["blocking_findings"].extend(role_report["blocking_findings"])
         print(json.dumps(report, indent=2, sort_keys=True))
-        return 0 if report["ready"] else 2
+        return 0 if report["ready"] and role_report["ready"] else 2
     finally:
         engine.dispose()
 
