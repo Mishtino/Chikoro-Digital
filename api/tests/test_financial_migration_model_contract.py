@@ -117,6 +117,8 @@ def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
     assert "existing_definition <> 'unique (school_id, student_id, term_id)'" in sql
     assert "existing_definition <> 'unique (school_id, reference)'" in sql
     assert "existing_definition <> 'unique (payment_id, invoice_id)'" in sql
+    assert "existing_definition <> 'unique (school_id, id)'" in sql
+    assert "existing_definition <> 'unique (school_id, student_id, id)'" in sql
     assert "if not exists (select 1 from pg_constraint" in sql
     assert "uq_invoice_school_student_id" in sql
     assert "uq_payment_school_student_id" in sql
