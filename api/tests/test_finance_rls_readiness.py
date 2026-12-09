@@ -176,3 +176,39 @@ def test_runtime_role_fails_closed_when_identity_is_missing():
     assert report["ready"] is False
     assert report["role_name"] is None
     assert report["blocking_findings"]
+
+
+def test_runtime_role_rejects_membership_in_bypassrls_role():
+    from app.finance_rls_readiness import evaluate_privileged_role_memberships
+
+    report = evaluate_privileged_role_memberships([{
+        "role_name": "service_role",
+        "is_superuser": False,
+        "bypass_rls": True,
+    }])
+
+    assert report["ready"] is False
+    assert any("BYPASSRLS" in item for item in report["blocking_findings"])
+
+
+def test_runtime_role_rejects_membership_in_superuser_role():
+    from app.finance_rls_readiness import evaluate_privileged_role_memberships
+
+    report = evaluate_privileged_role_memberships([{
+        "role_name": "postgres_admin",
+        "is_superuser": True,
+        "bypass_rls": False,
+    }])
+
+    assert report["ready"] is False
+    assert any("SUPERUSER" in item for item in report["blocking_findings"])
+
+
+def test_runtime_role_accepts_no_privileged_memberships():
+    from app.finance_rls_readiness import evaluate_privileged_role_memberships
+
+    report = evaluate_privileged_role_memberships([])
+
+    assert report["ready"] is True
+    assert report["privileged_memberships"] == []
+    assert report["blocking_findings"] == []
