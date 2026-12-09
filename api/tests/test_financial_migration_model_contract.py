@@ -98,6 +98,13 @@ def test_migration_backfills_student_identity_and_fails_closed():
     assert "set student_id = p.student_id" in sql
     assert "alter column student_id set not null" in sql
     assert "where student_id is null" in sql
-    assert "p.student_id <> i.student_id" in sql
-    assert "pa.school_id <> p.school_id" in sql
-    assert "pa.school_id <> i.school_id" in sql
+    # Ordinary <> comparisons evaluate to UNKNOWN when either side is NULL.
+    # The migration must fail closed for missing or mismatched ownership identities.
+    assert "pa.school_id is distinct from p.school_id" in sql
+    assert "pa.school_id is distinct from i.school_id" in sql
+    assert "p.school_id is distinct from i.school_id" in sql
+    assert "p.student_id is distinct from i.student_id" in sql
+
+    assert "p.student_id <> i.student_id" not in sql
+    assert "pa.school_id <> p.school_id" not in sql
+    assert "pa.school_id <> i.school_id" not in sql

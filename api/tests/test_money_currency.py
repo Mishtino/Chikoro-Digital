@@ -202,3 +202,27 @@ def test_payment_request_schemas_preserve_decimal_input_without_float_conversion
     assert paynow.amount == Decimal(exact_amount)
     assert not is_valid_payment_amount(manual.amount)
     assert not is_valid_payment_amount(paynow.amount)
+
+
+def test_legacy_allocation_constructor_derives_student_from_same_school_invoice(db_session):
+    school, student, invoice, _ = _records(db_session)
+    payment = Payment(
+        school_id=school.id,
+        student_id=student.id,
+        amount=Decimal("20.00"),
+        currency="USD",
+        method="cash",
+    )
+    db_session.add(payment)
+    db_session.flush()
+
+    allocation = PaymentAllocation(
+        school_id=school.id,
+        payment_id=payment.id,
+        invoice_id=invoice.id,
+        amount=Decimal("20.00"),
+    )
+    db_session.add(allocation)
+    db_session.flush()
+
+    assert allocation.student_id == student.id
