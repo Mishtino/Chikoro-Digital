@@ -118,17 +118,7 @@ BEGIN
 END
 $$;
 
-DO $
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_allocations' AND column_name = 'student_id') THEN
-        ALTER TABLE public.payment_allocations ADD COLUMN student_id integer;
-    ELSE
-        IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_allocations' AND column_name = 'student_id') <> 'integer' THEN
-            RAISE EXCEPTION 'payment_allocations.student_id exists with an unexpected type';
-        END IF;
-    END IF;
-END
-$;
+ALTER TABLE public.payment_allocations ADD COLUMN IF NOT EXISTS student_id integer;
 
 UPDATE public.payment_allocations pa
 SET student_id = p.student_id
