@@ -123,3 +123,56 @@ def test_target_guard_requires_tls():
         assert "TLS" in str(exc)
     else:
         raise AssertionError("Audit must refuse non-TLS database URLs")
+
+
+def test_runtime_role_rejects_bypassrls():
+    from app.finance_rls_readiness import evaluate_runtime_role
+
+    report = evaluate_runtime_role({
+        "role_name": "service_role",
+        "is_superuser": False,
+        "bypass_rls": True,
+        "can_login": True,
+    })
+
+    assert report["ready"] is False
+    assert report["bypass_rls"] is True
+    assert any("BYPASSRLS" in item for item in report["blocking_findings"])
+
+
+def test_runtime_role_rejects_superuser():
+    from app.finance_rls_readiness import evaluate_runtime_role
+
+    report = evaluate_runtime_role({
+        "role_name": "postgres",
+        "is_superuser": True,
+        "bypass_rls": False,
+        "can_login": True,
+    })
+
+    assert report["ready"] is False
+    assert any("SUPERUSER" in item for item in report["blocking_findings"])
+
+
+def test_runtime_role_accepts_login_role_without_privilege_bypass():
+    from app.finance_rls_readiness import evaluate_runtime_role
+
+    report = evaluate_runtime_role({
+        "role_name": "chikoro_api",
+        "is_superuser": False,
+        "bypass_rls": False,
+        "can_login": True,
+    })
+
+    assert report["ready"] is True
+    assert report["blocking_findings"] == []
+
+
+def test_runtime_role_fails_closed_when_identity_is_missing():
+    from app.finance_rls_readiness import evaluate_runtime_role
+
+    report = evaluate_runtime_role({})
+
+    assert report["ready"] is False
+    assert report["role_name"] is None
+    assert report["blocking_findings"]
