@@ -13,6 +13,7 @@ PROPOSAL = (
     ROOT / "supabase" / "proposed_migrations"
     / "20261105_add_financial_uniqueness_backstops.sql"
 )
+REHEARSAL = ROOT / "scripts" / "rehearse_financial_migration.py"
 
 
 def _normalized(sql: str) -> str:
@@ -141,3 +142,22 @@ def test_allocation_constraints_are_definition_checked_and_added_conditionally()
     ):
         assert f"and conname = '{name}'" in sql
     assert sql.count("if not exists (") >= 9
+
+
+
+def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempotent():
+    rehearsal = REHEARSAL.read_text(encoding="utf-8")
+    expected_names = (
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    )
+    for name in expected_names:
+        assert name in rehearsal
+    assert '"fk_payment_allocation_payment_school",' not in rehearsal
+    assert '"fk_payment_allocation_invoice_school",' not in rehearsal
+    assert "Repeated proposal should require inspection" not in rehearsal
+    assert "already exists; inspect it" not in rehearsal
+    # The isolated rehearsal must execute the same proposal twice and compare
+    # every financial row before/after the successful reapplication.
+    assert rehearsal.count("db.execute(migration)") == 2
+    assert "assert financial_snapshot() == before" in rehearsal
