@@ -211,5 +211,9 @@ def test_finance_api_rls_rehearsal_names_allocation_columns_after_student_id_mig
     assert (
         "insert into public.payment_allocations "
         "(id,school_id,payment_id,invoice_id,amount,student_id) "
-        "values (20,2,2,3,20,3),(90,1,1,2,5,1)"
+        "values (20,2,2,3,20,3)"
     ) in normalized
+    # Invalid cross-student allocation is tested as a database constraint
+    # violation in the migration rehearsal; it cannot be seeded here because
+    # the composite foreign key correctly rejects it before RLS is exercised.
+    assert "(90,1,1,2,5,1)" not in normalized
