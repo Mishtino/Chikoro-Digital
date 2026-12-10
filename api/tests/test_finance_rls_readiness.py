@@ -1,5 +1,6 @@
 from app.finance_rls_readiness import (
     FINANCIAL_TABLES,
+    REQUIRED_RUNTIME_ROLE,
     evaluate_finance_rls_catalog,
     validate_staging_database_url,
 )
@@ -17,20 +18,34 @@ def catalog_rows(*, policies=1, enabled=True, forced=True):
     ]
 
 
+def runtime_role_rows(*, superuser=False, bypassrls=False, canlogin=True):
+    return [{
+        "rolname": REQUIRED_RUNTIME_ROLE,
+        "rolsuper": superuser,
+        "rolbypassrls": bypassrls,
+        "rolcanlogin": canlogin,
+    }]
+
+
 def test_audit_accepts_financial_rls_only_after_tenant_scope_verification():
     report = evaluate_finance_rls_catalog(
-        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(),
     )
 
     assert report["ready"] is True
     assert report["blocking_findings"] == []
     assert report["warnings"] == []
     assert report["tenant_scope_verified"] is True
+    assert report["runtime_role"] == {
+        "name": REQUIRED_RUNTIME_ROLE, "present": True,
+        "superuser": False, "bypass_rls": False, "can_login": True,
+    }
 
 
 def test_policy_presence_alone_does_not_prove_tenant_isolation():
     report = evaluate_finance_rls_catalog(
-        catalog_rows(), allocation_has_student_id=True
+        catalog_rows(), allocation_has_student_id=True, role_rows=runtime_role_rows()
     )
 
     assert report["ready"] is False
@@ -42,7 +57,9 @@ def test_audit_blocks_when_any_financial_table_has_no_policy():
     rows = catalog_rows()
     rows[2]["policy_count"] = 0
 
-    report = evaluate_finance_rls_catalog(rows, allocation_has_student_id=False)
+    report = evaluate_finance_rls_catalog(
+        rows, allocation_has_student_id=False, role_rows=runtime_role_rows()
+    )
 
     assert report["ready"] is False
     assert "No RLS policies exist on payment_allocations" in report["blocking_findings"]
@@ -51,7 +68,8 @@ def test_audit_blocks_when_any_financial_table_has_no_policy():
 
 def test_audit_blocks_when_rls_is_disabled():
     report = evaluate_finance_rls_catalog(
-        catalog_rows(enabled=False), allocation_has_student_id=True
+        catalog_rows(enabled=False), allocation_has_student_id=True,
+        role_rows=runtime_role_rows(),
     )
 
     assert report["ready"] is False
@@ -61,7 +79,7 @@ def test_audit_blocks_when_rls_is_disabled():
 def test_audit_warns_when_force_rls_is_not_enabled():
     report = evaluate_finance_rls_catalog(
         catalog_rows(forced=False), allocation_has_student_id=True,
-        tenant_scope_verified=True,
+        tenant_scope_verified=True, role_rows=runtime_role_rows(),
     )
 
     assert report["ready"] is True
@@ -71,10 +89,52 @@ def test_audit_warns_when_force_rls_is_not_enabled():
 def test_audit_blocks_missing_financial_table():
     rows = catalog_rows()[:-1]
 
-    report = evaluate_finance_rls_catalog(rows, allocation_has_student_id=False)
+    report = evaluate_finance_rls_catalog(
+        rows, allocation_has_student_id=False, role_rows=runtime_role_rows()
+    )
 
     assert report["ready"] is False
     assert "Missing financial table: payment_allocations" in report["blocking_findings"]
+
+
+def test_audit_blocks_when_restricted_runtime_role_is_missing():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True,
+        tenant_scope_verified=True, role_rows=(),
+    )
+
+    assert report["ready"] is False
+    assert f"Required restricted runtime role is missing: {REQUIRED_RUNTIME_ROLE}" in report["blocking_findings"]
+
+
+def test_audit_blocks_runtime_role_that_bypasses_rls():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(bypassrls=True),
+    )
+
+    assert report["ready"] is False
+    assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS" in report["blocking_findings"]
+
+
+def test_audit_blocks_runtime_role_that_is_superuser():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(superuser=True),
+    )
+
+    assert report["ready"] is False
+    assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must not be a superuser" in report["blocking_findings"]
+
+
+def test_audit_blocks_runtime_role_that_cannot_login():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(canlogin=False),
+    )
+
+    assert report["ready"] is False
+    assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login" in report["blocking_findings"]
 
 
 def test_target_guard_requires_explicit_opt_in_and_exact_staging_host():
