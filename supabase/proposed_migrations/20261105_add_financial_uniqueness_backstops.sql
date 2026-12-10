@@ -137,18 +137,69 @@ $$;
 ALTER TABLE public.payment_allocations
     ALTER COLUMN student_id SET NOT NULL;
 
-ALTER TABLE public.payment_allocations
-    ADD CONSTRAINT uq_payment_allocation_per_invoice
-    UNIQUE (payment_id, invoice_id);
+DO $
+DECLARE
+    existing_definition text;
+BEGIN
+    SELECT pg_get_constraintdef(oid) INTO existing_definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.payment_allocations'::regclass
+      AND conname = 'uq_payment_allocation_per_invoice';
+    IF existing_definition IS NOT NULL
+       AND existing_definition <> 'UNIQUE (payment_id, invoice_id)' THEN
+        RAISE EXCEPTION 'uq_payment_allocation_per_invoice has unexpected definition: %', existing_definition;
+    END IF;
 
-ALTER TABLE public.payment_allocations
-    ADD CONSTRAINT fk_payment_allocation_payment_school_student
-    FOREIGN KEY (school_id, student_id, payment_id)
-    REFERENCES public.payments (school_id, student_id, id);
+    SELECT pg_get_constraintdef(oid) INTO existing_definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.payment_allocations'::regclass
+      AND conname = 'fk_payment_allocation_payment_school_student';
+    IF existing_definition IS NOT NULL
+       AND existing_definition <> 'FOREIGN KEY (school_id, student_id, payment_id) REFERENCES payments(school_id, student_id, id)' THEN
+        RAISE EXCEPTION 'fk_payment_allocation_payment_school_student has unexpected definition: %', existing_definition;
+    END IF;
 
-ALTER TABLE public.payment_allocations
-    ADD CONSTRAINT fk_payment_allocation_invoice_school_student
-    FOREIGN KEY (school_id, student_id, invoice_id)
-    REFERENCES public.invoices (school_id, student_id, id);
+    SELECT pg_get_constraintdef(oid) INTO existing_definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.payment_allocations'::regclass
+      AND conname = 'fk_payment_allocation_invoice_school_student';
+    IF existing_definition IS NOT NULL
+       AND existing_definition <> 'FOREIGN KEY (school_id, student_id, invoice_id) REFERENCES invoices(school_id, student_id, id)' THEN
+        RAISE EXCEPTION 'fk_payment_allocation_invoice_school_student has unexpected definition: %', existing_definition;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.payment_allocations'::regclass
+          AND conname = 'uq_payment_allocation_per_invoice'
+    ) THEN
+        ALTER TABLE public.payment_allocations
+            ADD CONSTRAINT uq_payment_allocation_per_invoice
+            UNIQUE (payment_id, invoice_id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.payment_allocations'::regclass
+          AND conname = 'fk_payment_allocation_payment_school_student'
+    ) THEN
+        ALTER TABLE public.payment_allocations
+            ADD CONSTRAINT fk_payment_allocation_payment_school_student
+            FOREIGN KEY (school_id, student_id, payment_id)
+            REFERENCES public.payments (school_id, student_id, id);
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.payment_allocations'::regclass
+          AND conname = 'fk_payment_allocation_invoice_school_student'
+    ) THEN
+        ALTER TABLE public.payment_allocations
+            ADD CONSTRAINT fk_payment_allocation_invoice_school_student
+            FOREIGN KEY (school_id, student_id, invoice_id)
+            REFERENCES public.invoices (school_id, student_id, id);
+    END IF;
+END
+$;
 
 COMMIT;
