@@ -20,9 +20,21 @@ from app.finance_rls_readiness import (  # noqa: E402
 )
 
 ROLE_AUDIT_SQL = """
-    SELECT rolname, rolsuper, rolbypassrls, rolcanlogin
-    FROM pg_roles
-    WHERE rolname = 'chikoro_api'
+    SELECT runtime.rolname, runtime.rolsuper, runtime.rolbypassrls, runtime.rolcanlogin,
+           EXISTS (
+               SELECT 1 FROM pg_roles AS elevated
+               WHERE elevated.oid <> runtime.oid
+                 AND elevated.rolsuper
+                 AND pg_has_role(runtime.oid, elevated.oid, 'MEMBER')
+           ) AS member_of_superuser_role,
+           EXISTS (
+               SELECT 1 FROM pg_roles AS elevated
+               WHERE elevated.oid <> runtime.oid
+                 AND elevated.rolbypassrls
+                 AND pg_has_role(runtime.oid, elevated.oid, 'MEMBER')
+           ) AS member_of_bypassrls_role
+    FROM pg_roles AS runtime
+    WHERE runtime.rolname = 'chikoro_api'
 """
 
 
@@ -31,8 +43,6 @@ def main() -> int:
     validate_staging_database_url(
         database_url, os.environ.get("CHIKORO_STAGING_RLS_AUDIT", "")
     )
-
-    # The API dependency set installs psycopg v3, not psycopg2.
     engine_url = make_url(database_url).set(drivername="postgresql+psycopg")
     engine = create_engine(engine_url, pool_pre_ping=True, connect_args={"connect_timeout": 8})
     try:

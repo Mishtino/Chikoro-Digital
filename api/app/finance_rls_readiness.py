@@ -72,6 +72,14 @@ def evaluate_finance_rls_catalog(
             blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS")
         if not bool(runtime_role.get("rolcanlogin")):
             blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login")
+        if bool(runtime_role.get("member_of_superuser_role")):
+            blocking.append(
+                f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a superuser role"
+            )
+        if bool(runtime_role.get("member_of_bypassrls_role")):
+            blocking.append(
+                f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a BYPASSRLS role"
+            )
 
     if not tenant_scope_verified and not any(
         finding.startswith("No RLS policies exist on ") for finding in blocking
@@ -92,6 +100,8 @@ def evaluate_finance_rls_catalog(
             "superuser": bool(runtime_role.get("rolsuper")) if runtime_role else None,
             "bypass_rls": bool(runtime_role.get("rolbypassrls")) if runtime_role else None,
             "can_login": bool(runtime_role.get("rolcanlogin")) if runtime_role else None,
+            "member_of_superuser_role": bool(runtime_role.get("member_of_superuser_role")) if runtime_role else None,
+            "member_of_bypassrls_role": bool(runtime_role.get("member_of_bypassrls_role")) if runtime_role else None,
         },
         "tables": tables,
     }
