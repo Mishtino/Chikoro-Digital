@@ -64,7 +64,7 @@ def run():
                         {"id":UUID(int=uid),"local":uid,"role":profile_role,"school":school})
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
-                connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20),(90,1,1,2,5)"))
+                connection.execute(text("""INSERT INTO public.payment_allocations\n                    (id,school_id,payment_id,invoice_id,amount,student_id)\n                    VALUES (20,2,2,3,20,3),(90,1,1,2,5,1)"""))
                 connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
                     VALUES (90,1,3,'BAD-STUDENT',999)"""))
                 connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
