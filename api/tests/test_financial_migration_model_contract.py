@@ -94,7 +94,7 @@ def test_proposed_financial_composite_foreign_keys_enforce_school_and_student():
 
 def test_migration_backfills_student_identity_and_fails_closed():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
-    assert "add column student_id integer" in sql
+    assert "add column if not exists student_id integer" in sql
     assert "set student_id = p.student_id" in sql
     assert "alter column student_id set not null" in sql
     assert "where student_id is null" in sql
@@ -122,3 +122,22 @@ def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
     assert "if not exists (select 1 from pg_constraint" in sql
     assert "uq_invoice_school_student_id" in sql
     assert "uq_payment_school_student_id" in sql
+
+
+def test_allocation_constraints_are_definition_checked_and_added_conditionally():
+    sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
+    expected_definitions = (
+        "unique (payment_id, invoice_id)",
+        "foreign key (school_id, student_id, payment_id) references payments(school_id, student_id, id)",
+        "foreign key (school_id, student_id, invoice_id) references invoices(school_id, student_id, id)",
+    )
+    for definition in expected_definitions:
+        assert f"existing_definition <> '{definition}'" in sql
+
+    for name in (
+        "uq_payment_allocation_per_invoice",
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    ):
+        assert f"and conname = '{name}'" in sql
+    assert sql.count("if not exists (") >= 9
