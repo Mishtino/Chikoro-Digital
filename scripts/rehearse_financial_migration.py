@@ -93,9 +93,9 @@ def run():
             ("Duplicate payment/invoice allocation pairs", "payment_allocations",
              "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (98,1,1,1,5),(99,1,1,1,5)"),
             ("Cross-school or cross-student", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (99,2,3,1,3,5)"),
+             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (99,2,1,3,5)"),
             ("Cross-school or cross-student", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (99,1,1,1,3,5)"),
+             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (99,1,1,3,5)"),
         )
         for message, table, setup in cases:
             db.execute(setup)
