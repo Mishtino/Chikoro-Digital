@@ -4,26 +4,25 @@ from app.finance_rls_readiness import (
     evaluate_finance_rls_catalog,
     validate_staging_database_url,
 )
+from scripts.audit_finance_rls_readiness import ROLE_AUDIT_SQL
 
 
 def catalog_rows(*, policies=1, enabled=True, forced=True):
     return [
-        {
-            "table_name": table,
-            "rls_enabled": enabled,
-            "rls_forced": forced,
-            "policy_count": policies,
-        }
+        {"table_name": table, "rls_enabled": enabled, "rls_forced": forced, "policy_count": policies}
         for table in FINANCIAL_TABLES
     ]
 
 
-def runtime_role_rows(*, superuser=False, bypassrls=False, canlogin=True):
+def runtime_role_rows(*, superuser=False, bypassrls=False, canlogin=True,
+                      member_of_superuser_role=False, member_of_bypassrls_role=False):
     return [{
         "rolname": REQUIRED_RUNTIME_ROLE,
         "rolsuper": superuser,
         "rolbypassrls": bypassrls,
         "rolcanlogin": canlogin,
+        "member_of_superuser_role": member_of_superuser_role,
+        "member_of_bypassrls_role": member_of_bypassrls_role,
     }]
 
 
@@ -32,14 +31,14 @@ def test_audit_accepts_financial_rls_only_after_tenant_scope_verification():
         catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
         role_rows=runtime_role_rows(),
     )
-
     assert report["ready"] is True
     assert report["blocking_findings"] == []
     assert report["warnings"] == []
     assert report["tenant_scope_verified"] is True
     assert report["runtime_role"] == {
-        "name": REQUIRED_RUNTIME_ROLE, "present": True,
-        "superuser": False, "bypass_rls": False, "can_login": True,
+        "name": REQUIRED_RUNTIME_ROLE, "present": True, "superuser": False,
+        "bypass_rls": False, "can_login": True,
+        "member_of_superuser_role": False, "member_of_bypassrls_role": False,
     }
 
 
@@ -47,7 +46,6 @@ def test_policy_presence_alone_does_not_prove_tenant_isolation():
     report = evaluate_finance_rls_catalog(
         catalog_rows(), allocation_has_student_id=True, role_rows=runtime_role_rows()
     )
-
     assert report["ready"] is False
     assert any("policy presence is not proof" in item for item in report["blocking_findings"])
     assert report["tenant_scope_verified"] is False
@@ -56,11 +54,9 @@ def test_policy_presence_alone_does_not_prove_tenant_isolation():
 def test_audit_blocks_when_any_financial_table_has_no_policy():
     rows = catalog_rows()
     rows[2]["policy_count"] = 0
-
     report = evaluate_finance_rls_catalog(
         rows, allocation_has_student_id=False, role_rows=runtime_role_rows()
     )
-
     assert report["ready"] is False
     assert "No RLS policies exist on payment_allocations" in report["blocking_findings"]
     assert any("no student_id column" in warning for warning in report["warnings"])
@@ -71,7 +67,6 @@ def test_audit_blocks_when_rls_is_disabled():
         catalog_rows(enabled=False), allocation_has_student_id=True,
         role_rows=runtime_role_rows(),
     )
-
     assert report["ready"] is False
     assert len(report["blocking_findings"]) == len(FINANCIAL_TABLES) + 1
 
@@ -81,28 +76,22 @@ def test_audit_warns_when_force_rls_is_not_enabled():
         catalog_rows(forced=False), allocation_has_student_id=True,
         tenant_scope_verified=True, role_rows=runtime_role_rows(),
     )
-
     assert report["ready"] is True
     assert len(report["warnings"]) == len(FINANCIAL_TABLES)
 
 
 def test_audit_blocks_missing_financial_table():
-    rows = catalog_rows()[:-1]
-
     report = evaluate_finance_rls_catalog(
-        rows, allocation_has_student_id=False, role_rows=runtime_role_rows()
+        catalog_rows()[:-1], allocation_has_student_id=False, role_rows=runtime_role_rows()
     )
-
     assert report["ready"] is False
     assert "Missing financial table: payment_allocations" in report["blocking_findings"]
 
 
 def test_audit_blocks_when_restricted_runtime_role_is_missing():
     report = evaluate_finance_rls_catalog(
-        catalog_rows(), allocation_has_student_id=True,
-        tenant_scope_verified=True, role_rows=(),
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True, role_rows=()
     )
-
     assert report["ready"] is False
     assert f"Required restricted runtime role is missing: {REQUIRED_RUNTIME_ROLE}" in report["blocking_findings"]
 
@@ -112,7 +101,6 @@ def test_audit_blocks_runtime_role_that_bypasses_rls():
         catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
         role_rows=runtime_role_rows(bypassrls=True),
     )
-
     assert report["ready"] is False
     assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS" in report["blocking_findings"]
 
@@ -122,7 +110,6 @@ def test_audit_blocks_runtime_role_that_is_superuser():
         catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
         role_rows=runtime_role_rows(superuser=True),
     )
-
     assert report["ready"] is False
     assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must not be a superuser" in report["blocking_findings"]
 
@@ -132,25 +119,43 @@ def test_audit_blocks_runtime_role_that_cannot_login():
         catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
         role_rows=runtime_role_rows(canlogin=False),
     )
-
     assert report["ready"] is False
     assert f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login" in report["blocking_findings"]
 
 
-def test_target_guard_requires_explicit_opt_in_and_exact_staging_host():
-    valid = (
-        "postgresql://audit_user:secret@"
-        "db.ysshhqbemywakuahhazb.supabase.co:5432/postgres?sslmode=require"
+def test_audit_blocks_indirect_membership_in_superuser_role():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(member_of_superuser_role=True),
     )
+    assert report["ready"] is False
+    assert any("inherit membership in a superuser role" in item for item in report["blocking_findings"])
+
+
+def test_audit_blocks_indirect_membership_in_bypassrls_role():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=runtime_role_rows(member_of_bypassrls_role=True),
+    )
+    assert report["ready"] is False
+    assert any("inherit membership in a BYPASSRLS role" in item for item in report["blocking_findings"])
+
+
+def test_role_audit_sql_checks_transitive_membership_of_elevated_roles():
+    assert "pg_has_role" in ROLE_AUDIT_SQL
+    assert "rolsuper" in ROLE_AUDIT_SQL
+    assert "rolbypassrls" in ROLE_AUDIT_SQL
+    assert "member_of_superuser_role" in ROLE_AUDIT_SQL
+    assert "member_of_bypassrls_role" in ROLE_AUDIT_SQL
+
+
+def test_target_guard_requires_explicit_opt_in_and_exact_staging_host():
+    valid = "postgresql://audit_user:secret@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres?sslmode=require"
     validate_staging_database_url(valid, "yes")
 
 
 def test_target_guard_rejects_missing_opt_in():
-    valid = (
-        "postgresql://audit_user:secret@"
-        "db.ysshhqbemywakuahhazb.supabase.co:5432/postgres?sslmode=require"
-    )
-
+    valid = "postgresql://audit_user:secret@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres?sslmode=require"
     try:
         validate_staging_database_url(valid, "")
     except ValueError as exc:
@@ -160,11 +165,7 @@ def test_target_guard_rejects_missing_opt_in():
 
 
 def test_target_guard_rejects_production_or_unknown_database_host():
-    production = (
-        "postgresql://audit_user:secret@"
-        "db.xivzduvqpuqbecskxaoj.supabase.co:5432/postgres?sslmode=require"
-    )
-
+    production = "postgresql://audit_user:secret@db.xivzduvqpuqbecskxaoj.supabase.co:5432/postgres?sslmode=require"
     try:
         validate_staging_database_url(production, "yes")
     except ValueError as exc:
@@ -174,11 +175,7 @@ def test_target_guard_rejects_production_or_unknown_database_host():
 
 
 def test_target_guard_requires_tls():
-    insecure = (
-        "postgresql://audit_user:secret@"
-        "db.ysshhqbemywakuahhazb.supabase.co:5432/postgres"
-    )
-
+    insecure = "postgresql://audit_user:secret@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres"
     try:
         validate_staging_database_url(insecure, "yes")
     except ValueError as exc:
