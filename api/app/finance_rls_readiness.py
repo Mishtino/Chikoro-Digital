@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlsplit
 
 FINANCIAL_TABLES = ("invoices", "payments", "payment_allocations")
 STAGING_DB_HOST = "db.ysshhqbemywakuahhazb.supabase.co"
+REQUIRED_RUNTIME_ROLE = "chikoro_api"
 
 
 def validate_staging_database_url(database_url: str, approval: str) -> None:
@@ -25,9 +26,11 @@ def evaluate_finance_rls_catalog(
     rows,
     allocation_has_student_id: bool,
     tenant_scope_verified: bool = False,
+    role_rows=(),
 ) -> dict:
     """Evaluate catalog state; policy presence alone never proves tenant isolation."""
     by_name = {row["table_name"]: row for row in rows}
+    roles_by_name = {row["rolname"]: row for row in role_rows}
     blocking = []
     warnings = []
     tables = []
@@ -59,6 +62,17 @@ def evaluate_finance_rls_catalog(
             "integrity is enforced by immutable/validated database constraints"
         )
 
+    runtime_role = roles_by_name.get(REQUIRED_RUNTIME_ROLE)
+    if runtime_role is None:
+        blocking.append(f"Required restricted runtime role is missing: {REQUIRED_RUNTIME_ROLE}")
+    else:
+        if bool(runtime_role.get("rolsuper")):
+            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not be a superuser")
+        if bool(runtime_role.get("rolbypassrls")):
+            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS")
+        if not bool(runtime_role.get("rolcanlogin")):
+            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login")
+
     if not tenant_scope_verified and not any(
         finding.startswith("No RLS policies exist on ") for finding in blocking
     ):
@@ -72,5 +86,12 @@ def evaluate_finance_rls_catalog(
         "blocking_findings": blocking,
         "warnings": warnings,
         "tenant_scope_verified": bool(tenant_scope_verified),
+        "runtime_role": {
+            "name": REQUIRED_RUNTIME_ROLE,
+            "present": runtime_role is not None,
+            "superuser": bool(runtime_role.get("rolsuper")) if runtime_role else None,
+            "bypass_rls": bool(runtime_role.get("rolbypassrls")) if runtime_role else None,
+            "can_login": bool(runtime_role.get("rolcanlogin")) if runtime_role else None,
+        },
         "tables": tables,
     }
