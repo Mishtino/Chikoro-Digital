@@ -19,6 +19,12 @@ from app.finance_rls_readiness import (  # noqa: E402
     validate_staging_database_url,
 )
 
+ROLE_AUDIT_SQL = """
+    SELECT rolname, rolsuper, rolbypassrls, rolcanlogin
+    FROM pg_roles
+    WHERE rolname = 'chikoro_api'
+"""
+
 
 def main() -> int:
     database_url = os.environ.get("DATABASE_URL", "")
@@ -55,8 +61,11 @@ def main() -> int:
                       AND column_name = 'student_id'
                 )
             """)).scalar_one()
+            role_rows = connection.execute(text(ROLE_AUDIT_SQL)).mappings().all()
 
-        report = evaluate_finance_rls_catalog(rows, allocation_has_student_id)
+        report = evaluate_finance_rls_catalog(
+            rows, allocation_has_student_id, role_rows=role_rows
+        )
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0 if report["ready"] else 2
     finally:
