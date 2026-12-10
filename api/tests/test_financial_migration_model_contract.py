@@ -199,3 +199,17 @@ def test_pre_migration_allocation_fixtures_match_their_schema_phase():
         assert "student_id" not in {
             column.strip().lower() for column in columns.split(",")
         }
+
+
+def test_finance_api_rls_rehearsal_names_allocation_columns_after_student_id_migration():
+    rehearsal = (ROOT / "scripts" / "rehearse_finance_api_rls.py").read_text(
+        encoding="utf-8"
+    )
+    normalized = _normalized(rehearsal)
+    # The migration appends student_id to the legacy table. Never rely on
+    # physical column order in this post-migration RLS fixture.
+    assert (
+        "insert into public.payment_allocations "
+        "(id,school_id,payment_id,invoice_id,amount,student_id) "
+        "values (20,2,2,3,20,3),(90,1,1,2,5,1)"
+    ) in normalized
