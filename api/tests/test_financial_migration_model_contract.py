@@ -191,14 +191,11 @@ def test_pre_migration_allocation_fixtures_match_their_schema_phase():
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
-    # The duplicate-pair case intentionally uses the legacy schema. The two
-    # cross-school/student cases run before migration too, but explicitly
-    # supply student_id so their composite ownership preflight is exercised.
+    # All three negative fixtures execute before the migration adds
+    # payment_allocations.student_id. Ownership mismatches are detected by
+    # joining the legacy allocation to its payment and invoice.
     assert len(inserts) == 3
-    columns_by_case = [
-        {column.strip().lower() for column in columns.split(",")}
-        for columns in inserts
-    ]
-    assert "student_id" not in columns_by_case[0]
-    assert "student_id" in columns_by_case[1]
-    assert "student_id" in columns_by_case[2]
+    for columns in inserts:
+        assert "student_id" not in {
+            column.strip().lower() for column in columns.split(",")
+        }
