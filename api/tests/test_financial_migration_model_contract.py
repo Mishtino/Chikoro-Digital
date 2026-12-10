@@ -144,7 +144,6 @@ def test_allocation_constraints_are_definition_checked_and_added_conditionally()
     assert sql.count("if not exists (") >= 9
 
 
-
 def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempotent():
     rehearsal = REHEARSAL.read_text(encoding="utf-8")
     expected_names = (
@@ -159,5 +158,5 @@ def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempoten
     assert "already exists; inspect it" not in rehearsal
     # The isolated rehearsal must execute the same proposal twice and compare
     # every financial row before/after the successful reapplication.
-    assert rehearsal.count("db.execute(migration)") == 2
+    assert rehearsal.count("db.execute(migration)") == 3
     assert "assert financial_snapshot() == before" in rehearsal
