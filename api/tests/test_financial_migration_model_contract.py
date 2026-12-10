@@ -13,6 +13,7 @@ PROPOSAL = (
     ROOT / "supabase" / "proposed_migrations"
     / "20261105_add_financial_uniqueness_backstops.sql"
 )
+REHEARSAL = ROOT / "scripts" / "rehearse_financial_migration.py"
 
 
 def _normalized(sql: str) -> str:
@@ -94,7 +95,7 @@ def test_proposed_financial_composite_foreign_keys_enforce_school_and_student():
 
 def test_migration_backfills_student_identity_and_fails_closed():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
-    assert "add column student_id integer" in sql
+    assert "add column if not exists student_id integer" in sql
     assert "set student_id = p.student_id" in sql
     assert "alter column student_id set not null" in sql
     assert "where student_id is null" in sql
@@ -122,3 +123,56 @@ def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
     assert "if not exists (select 1 from pg_constraint" in sql
     assert "uq_invoice_school_student_id" in sql
     assert "uq_payment_school_student_id" in sql
+
+
+def test_allocation_constraints_are_definition_checked_and_added_conditionally():
+    sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
+    expected_definitions = (
+        "unique (payment_id, invoice_id)",
+        "foreign key (school_id, student_id, payment_id) references payments(school_id, student_id, id)",
+        "foreign key (school_id, student_id, invoice_id) references invoices(school_id, student_id, id)",
+    )
+    for definition in expected_definitions:
+        assert f"existing_definition <> '{definition}'" in sql
+
+    for name in (
+        "uq_payment_allocation_per_invoice",
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    ):
+        assert f"and conname = '{name}'" in sql
+    assert sql.count("if not exists (") >= 9
+
+
+def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempotent():
+    rehearsal = REHEARSAL.read_text(encoding="utf-8")
+    expected_names = (
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    )
+    for name in expected_names:
+        assert name in rehearsal
+    assert '"fk_payment_allocation_payment_school",' not in rehearsal
+    assert '"fk_payment_allocation_invoice_school",' not in rehearsal
+    assert "Repeated proposal should require inspection" not in rehearsal
+    assert "already exists; inspect it" not in rehearsal
+    # The isolated rehearsal must execute the same proposal twice and compare
+    # every financial row before/after the successful reapplication.
+    assert rehearsal.count("db.execute(migration)") == 3
+    assert "assert financial_snapshot() == before" in rehearsal
+
+
+
+def test_post_migration_allocation_fixtures_supply_student_identity():
+    import re
+
+    rehearsal = REHEARSAL.read_text(encoding="utf-8")
+    post_migration = rehearsal.split("# Seed a valid allocation", 1)[1]
+    inserts = re.findall(
+        r"insert into payment_allocations\s*\(([^)]*)\)",
+        post_migration,
+        flags=re.IGNORECASE,
+    )
+    assert len(inserts) == 4
+    for columns in inserts:
+        assert "student_id" in {column.strip().lower() for column in columns.split(",")}
