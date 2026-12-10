@@ -179,7 +179,7 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
 
 
-def test_pre_migration_allocation_fixtures_use_legacy_schema():
+def test_pre_migration_allocation_fixtures_match_their_schema_phase():
     import re
 
     rehearsal = REHEARSAL.read_text(encoding="utf-8")
@@ -191,10 +191,14 @@ def test_pre_migration_allocation_fixtures_use_legacy_schema():
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
-    # Three pre-migration allocation fixtures exercise duplicate pairs and
-    # both cross-school/student preflight cases. All must use legacy columns.
+    # The duplicate-pair case intentionally uses the legacy schema. The two
+    # cross-school/student cases run before migration too, but explicitly
+    # supply student_id so their composite ownership preflight is exercised.
     assert len(inserts) == 3
-    for columns in inserts:
-        assert "student_id" not in {
-            column.strip().lower() for column in columns.split(",")
-        }
+    columns_by_case = [
+        {column.strip().lower() for column in columns.split(",")}
+        for columns in inserts
+    ]
+    assert "student_id" not in columns_by_case[0]
+    assert "student_id" in columns_by_case[1]
+    assert "student_id" in columns_by_case[2]
