@@ -109,6 +109,8 @@ def test_migration_backfills_student_identity_and_fails_closed():
     assert "p.student_id <> i.student_id" not in sql
     assert "pa.school_id <> p.school_id" not in sql
     assert "pa.school_id <> i.school_id" not in sql
+
+
 def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
     # Rehearsal schemas may already have exact ORM constraints. The migration
@@ -162,14 +164,13 @@ def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempoten
     assert "assert financial_snapshot() == before" in rehearsal
 
 
-
 def test_post_migration_allocation_fixtures_supply_student_identity():
     import re
 
     rehearsal = REHEARSAL.read_text(encoding="utf-8")
     post_migration = rehearsal.split("# Seed a valid allocation", 1)[1]
     inserts = re.findall(
-        r"insert into payment_allocations\s*\(([^)]*)\)",
+        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
         post_migration,
         flags=re.IGNORECASE,
     )
@@ -178,7 +179,7 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
 
 
-def test_pre_migration_duplicate_allocation_fixture_uses_legacy_schema():
+def test_pre_migration_allocation_fixtures_use_legacy_schema():
     import re
 
     rehearsal = REHEARSAL.read_text(encoding="utf-8")
@@ -186,11 +187,14 @@ def test_pre_migration_duplicate_allocation_fixture_uses_legacy_schema():
         "for message, table, setup in cases:", 1
     )[0]
     inserts = re.findall(
-        r"insert into payment_allocations\s*\(([^)]*)\)",
+        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
-    assert len(inserts) == 1
-    assert "student_id" not in {
-        column.strip().lower() for column in inserts[0].split(",")
-    }
+    # Three pre-migration allocation fixtures exercise duplicate pairs and
+    # both cross-school/student preflight cases. All must use legacy columns.
+    assert len(inserts) == 3
+    for columns in inserts:
+        assert "student_id" not in {
+            column.strip().lower() for column in columns.split(",")
+        }
