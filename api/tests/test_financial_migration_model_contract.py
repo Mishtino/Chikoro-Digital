@@ -109,6 +109,8 @@ def test_migration_backfills_student_identity_and_fails_closed():
     assert "p.student_id <> i.student_id" not in sql
     assert "pa.school_id <> p.school_id" not in sql
     assert "pa.school_id <> i.school_id" not in sql
+
+
 def test_existing_unique_constraints_are_accepted_only_when_definitions_match():
     sql = _normalized(PROPOSAL.read_text(encoding="utf-8"))
     # Rehearsal schemas may already have exact ORM constraints. The migration
@@ -162,7 +164,6 @@ def test_financial_rehearsal_matches_composite_constraint_names_and_is_idempoten
     assert "assert financial_snapshot() == before" in rehearsal
 
 
-
 def test_post_migration_allocation_fixtures_supply_student_identity():
     import re
 
@@ -176,3 +177,28 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
     assert len(inserts) == 4
     for columns in inserts:
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
+
+
+def test_pre_migration_allocation_fixtures_match_their_schema_phase():
+    import re
+
+    rehearsal = REHEARSAL.read_text(encoding="utf-8")
+    pre_migration_cases = rehearsal.split("cases = (", 1)[1].split(
+        "for message, table, setup in cases:", 1
+    )[0]
+    inserts = re.findall(
+        r"insert into payment_allocations\s*\(([^)]*)\)",
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    # The duplicate-pair case intentionally uses the legacy schema. The two
+    # cross-school/student cases run before migration too, but explicitly
+    # supply student_id so their composite ownership preflight is exercised.
+    assert len(inserts) == 3
+    columns_by_case = [
+        {column.strip().lower() for column in columns.split(",")}
+        for columns in inserts
+    ]
+    assert "student_id" not in columns_by_case[0]
+    assert "student_id" in columns_by_case[1]
+    assert "student_id" in columns_by_case[2]

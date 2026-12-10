@@ -91,7 +91,7 @@ def run():
             ("Duplicate payment references", "payments",
              "INSERT INTO payments (id,school_id,student_id,amount,reference) VALUES (99,1,1,5,'PAY-1')"),
             ("Duplicate payment/invoice allocation pairs", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (98,1,1,1,1,5),(99,1,1,1,1,5)"),
+             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (98,1,1,1,5),(99,1,1,1,5)"),
             ("Cross-school or cross-student", "payment_allocations",
              "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (99,2,3,1,3,5)"),
             ("Cross-school or cross-student", "payment_allocations",
