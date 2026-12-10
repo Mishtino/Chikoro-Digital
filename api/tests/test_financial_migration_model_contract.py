@@ -217,3 +217,23 @@ def test_finance_api_rls_rehearsal_names_allocation_columns_after_student_id_mig
     # violation in the migration rehearsal; it cannot be seeded here because
     # the composite foreign key correctly rejects it before RLS is exercised.
     assert "(90,1,1,2,5,1)" not in normalized
+
+
+def test_finance_write_rehearsal_grants_allocation_student_identity_column():
+    """The API ORM insert includes student_id; the rehearsal role must have that column privilege."""
+    import re
+
+    policy = (
+        ROOT / "scripts" / "staging_finance_write_policies.py"
+    ).read_text(encoding="utf-8")
+    match = re.search(
+        r"'payment_allocations':\\s*\\(\\s*\\"([^\\"]+)\\"",
+        policy,
+    )
+    assert match is not None
+    granted_columns = {
+        column.strip().lower() for column in match.group(1).split(",")
+    }
+    assert granted_columns == {
+        "school_id", "student_id", "payment_id", "invoice_id", "amount"
+    }
