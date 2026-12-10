@@ -186,7 +186,7 @@ def test_pre_migration_duplicate_allocation_fixture_uses_legacy_schema():
         "for message, table, setup in cases:", 1
     )[0]
     inserts = re.findall(
-        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
+        r"insert into payment_allocations\s*\(([^)]*)\)",
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
