@@ -170,7 +170,7 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
     rehearsal = REHEARSAL.read_text(encoding="utf-8")
     post_migration = rehearsal.split("# Seed a valid allocation", 1)[1]
     inserts = re.findall(
-        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
+        r"insert into payment_allocations\s*\(([^)]*)\\)",
         post_migration,
         flags=re.IGNORECASE,
     )
@@ -187,7 +187,7 @@ def test_pre_migration_allocation_fixtures_use_legacy_schema():
         "for message, table, setup in cases:", 1
     )[0]
     inserts = re.findall(
-        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
+        r"insert into payment_allocations\s*\(([^)]*)\\)",
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
