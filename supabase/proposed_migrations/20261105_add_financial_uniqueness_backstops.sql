@@ -137,7 +137,7 @@ $$;
 ALTER TABLE public.payment_allocations
     ALTER COLUMN student_id SET NOT NULL;
 
-DO $
+DO $finance$
 DECLARE
     existing_definition text;
 BEGIN
@@ -200,6 +200,6 @@ BEGIN
             REFERENCES public.invoices (school_id, student_id, id);
     END IF;
 END
-$;
+$finance$;
 
 COMMIT;
