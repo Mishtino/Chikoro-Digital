@@ -176,3 +176,21 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
     assert len(inserts) == 4
     for columns in inserts:
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
+
+
+def test_pre_migration_duplicate_allocation_fixture_uses_legacy_schema():
+    import re
+
+    rehearsal = REHEARSAL.read_text(encoding="utf-8")
+    pre_migration_cases = rehearsal.split("cases = (", 1)[1].split(
+        "for message, table, setup in cases:", 1
+    )[0]
+    inserts = re.findall(
+        r"insert into payment_allocations\\s*\\(([^)]*)\\)",
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    assert len(inserts) == 1
+    assert "student_id" not in {
+        column.strip().lower() for column in inserts[0].split(",")
+    }
