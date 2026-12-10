@@ -221,18 +221,16 @@ def test_finance_api_rls_rehearsal_names_allocation_columns_after_student_id_mig
 
 def test_finance_write_rehearsal_grants_allocation_student_identity_column():
     """The API ORM insert includes student_id; the rehearsal role must have that column privilege."""
-    import re
-
     policy = (
         ROOT / "scripts" / "staging_finance_write_policies.py"
     ).read_text(encoding="utf-8")
-    match = re.search(
-        r"'payment_allocations':\\s*\\(\\s*\\"([^\\"]+)\\"",
-        policy,
+    allocation_policy = next(
+        line for line in policy.splitlines()
+        if "'payment_allocations':" in line
     )
-    assert match is not None
+    granted_columns_text = allocation_policy.split('("', 1)[1].split('"', 1)[0]
     granted_columns = {
-        column.strip().lower() for column in match.group(1).split(",")
+        column.strip().lower() for column in granted_columns_text.split(",")
     }
     assert granted_columns == {
         "school_id", "student_id", "payment_id", "invoice_id", "amount"
