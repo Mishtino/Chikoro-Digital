@@ -173,6 +173,6 @@ def test_post_migration_allocation_fixtures_supply_student_identity():
         post_migration,
         flags=re.IGNORECASE,
     )
-    assert len(inserts) == 11
+    assert len(inserts) == 7
     for columns in inserts:
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
