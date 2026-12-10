@@ -64,9 +64,13 @@ def run():
                         {"id":UUID(int=uid),"local":uid,"role":profile_role,"school":school})
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
+                # Seed only valid allocation relationships. Cross-school and
+                # cross-student corruption is rejected by the migration's
+                # composite foreign keys and is exercised in the migration
+                # rehearsal, not inserted into this post-migration RLS fixture.
                 connection.execute(text("""INSERT INTO public.payment_allocations
                     (id,school_id,payment_id,invoice_id,amount,student_id)
-                    VALUES (20,2,2,3,20,3),(90,1,1,2,5,1)"""))
+                    VALUES (20,2,2,3,20,3)"""))
                 connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
                     VALUES (90,1,3,'BAD-STUDENT',999)"""))
                 connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
@@ -157,7 +161,7 @@ def run():
             finally:
                 outer.rollback()
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT to_regclass('public.profiles')")) is None
+            assert connection.scalar(text("SELECT to_regclass('public.profiles')") is None
             assert connection.scalar(text("SELECT to_regprocedure('public.rehearsal_payment_void_guard()')")) is None
             assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':role})==0
     finally:
@@ -165,5 +169,5 @@ def run():
         unused_app_engine.dispose()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     run()
