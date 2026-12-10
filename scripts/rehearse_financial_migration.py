@@ -91,11 +91,11 @@ def run():
             ("Duplicate payment references", "payments",
              "INSERT INTO payments (id,school_id,student_id,amount,reference) VALUES (99,1,1,5,'PAY-1')"),
             ("Duplicate payment/invoice allocation pairs", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (98,1,1,1,5),(99,1,1,1,5)"),
+             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (98,1,1,1,1,5),(99,1,1,1,1,5)"),
             ("Cross-school or cross-student", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (99,2,1,3,5)"),
+             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (99,2,3,1,3,5)"),
             ("Cross-school or cross-student", "payment_allocations",
-             "INSERT INTO payment_allocations (id,school_id,payment_id,invoice_id,amount) VALUES (99,1,1,3,5)"),
+             "INSERT INTO payment_allocations (id,school_id,student_id,payment_id,invoice_id,amount) VALUES (99,1,1,1,3,5)"),
         )
         for message, table, setup in cases:
             db.execute(setup)
@@ -115,13 +115,13 @@ def run():
         assert names == set(expected), f"Missing constraints: {set(expected) - names}"
 
         # Seed a valid allocation, then verify the uniqueness backstop rejects a repeat.
-        db.execute("INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 5)")
+        db.execute("INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 1, 5)")
         rejected = (
-            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 5)"),
+            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 1, 5)"),
             ("duplicate payment reference", "uq_payment_reference_per_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (11, 1, 1, 5, 'PAY-1')"),
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
-            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
-            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (12, 2, 3, 1, 3, 5)"),
+            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 1, 3, 5)"),
         )
         for label, constraint, sql in rejected:
             try:
