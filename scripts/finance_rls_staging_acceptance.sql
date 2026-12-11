@@ -154,7 +154,7 @@ SELECT
             WHEN 'INSERT' THEN COALESCE(policies.with_check_expression, '') ILIKE '%school_id%'
             WHEN 'UPDATE' THEN
                 COALESCE(policies.using_expression, '') ILIKE '%school_id%'
-                AND COALESCE(policies.with_check_expression, '') ILIKE '%school_id%'
+                AND COALESCE(policies.with_check_expression, policies.using_expression, '') ILIKE '%school_id%'
             WHEN 'DELETE' THEN COALESCE(policies.using_expression, '') ILIKE '%school_id%'
         END
     ), FALSE) AS mentions_school_scope_in_required_expression
