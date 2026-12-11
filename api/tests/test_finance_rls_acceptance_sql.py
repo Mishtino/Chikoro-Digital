@@ -30,4 +30,5 @@ def test_financial_acceptance_sql_warns_text_match_is_not_authorization_proof():
 
 def test_update_policy_diagnostic_uses_using_when_with_check_is_omitted():
     sql = SQL_PATH.read_text(encoding="utf-8")
-    assert "COALESCE(policies.with_check_expression, policies.using_expression, '')" in sql
+    assert "WHEN 'INSERT' THEN COALESCE(policies.with_check_expression, '')" in sql
+    assert "AND COALESCE(policies.with_check_expression, policies.using_expression, '')" in sql
