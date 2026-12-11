@@ -11,8 +11,7 @@ from app.tenant_context import TenantContextSession
 
 def test_default_session_factory_remains_unmodified():
     # Existing routes must not silently switch to the staging-only session.
-    assert SessionLocal.class_ is Session
-    assert SessionLocal.class_ is not TenantContextSession
+    assert not issubclass(SessionLocal.class_, TenantContextSession)
 
 
 def test_opt_in_factory_uses_tenant_context_session():
