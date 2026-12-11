@@ -106,3 +106,62 @@ SELECT
     ) AS runtime_role_gate_pass
 FROM (SELECT 1) AS seed
 LEFT JOIN pg_roles api_role ON api_role.rolname = 'chikoro_api';
+
+
+-- 4) Diagnostic policy coverage by table and command.
+-- This is deliberately a REVIEW AID, not a semantic authorization proof:
+-- matching the text "school_id" does not prove the predicate is correct.
+-- Confirm each expression against two real school fixtures before acceptance.
+WITH required(table_name) AS (
+    VALUES ('invoices'), ('payments'), ('payment_allocations')
+),
+operations(operation, policy_command) AS (
+    VALUES
+        ('SELECT', 'r'::"char"),
+        ('INSERT', 'a'::"char"),
+        ('UPDATE', 'w'::"char"),
+        ('DELETE', 'd'::"char")
+),
+policies AS (
+    SELECT
+        relation.relname AS table_name,
+        policy.polcmd,
+        policy.polroles,
+        pg_get_expr(policy.polqual, policy.polrelid) AS using_expression,
+        pg_get_expr(policy.polwithcheck, policy.polrelid) AS with_check_expression
+    FROM pg_policy policy
+    JOIN pg_class relation ON relation.oid = policy.polrelid
+    JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND relation.relname IN ('invoices', 'payments', 'payment_allocations')
+)
+SELECT
+    required.table_name,
+    operations.operation,
+    COUNT(policies.table_name) > 0 AS has_command_policy,
+    COALESCE(bool_or(
+        0 = ANY(policies.polroles)
+        OR EXISTS (
+            SELECT 1
+            FROM pg_roles api_role
+            WHERE api_role.rolname = 'chikoro_api'
+              AND api_role.oid = ANY(policies.polroles)
+        )
+    ), FALSE) AS targets_public_or_chikoro_api,
+    COALESCE(bool_or(
+        CASE operations.operation
+            WHEN 'SELECT' THEN COALESCE(policies.using_expression, '') ILIKE '%school_id%'
+            WHEN 'INSERT' THEN COALESCE(policies.with_check_expression, '') ILIKE '%school_id%'
+            WHEN 'UPDATE' THEN
+                COALESCE(policies.using_expression, '') ILIKE '%school_id%'
+                AND COALESCE(policies.with_check_expression, '') ILIKE '%school_id%'
+            WHEN 'DELETE' THEN COALESCE(policies.using_expression, '') ILIKE '%school_id%'
+        END
+    ), FALSE) AS mentions_school_scope_in_required_expression
+FROM required
+CROSS JOIN operations
+LEFT JOIN policies
+    ON policies.table_name = required.table_name
+   AND policies.polcmd IN ('*'::"char", operations.policy_command)
+GROUP BY required.table_name, operations.operation
+ORDER BY required.table_name, operations.operation;
