@@ -67,11 +67,6 @@ jobs:
           DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
           CHIKORO_REHEARSAL_EMPTY_DATABASE: "yes"
         run: python scripts/rehearse_financial_migration.py
-      - name: Rehearse same-learner allocation guards under isolated PostgreSQL 17
-        env:
-          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
-          CHIKORO_REHEARSAL_ALLOCATION_GUARD: "yes"
-        run: python scripts/rehearse_financial_allocation_guard.py
       - name: Rehearse school finance read and write API under isolated PostgreSQL RLS
         env:
           ENV: test
@@ -85,6 +80,11 @@ jobs:
           DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
           CHIKORO_REHEARSAL_TENANT_CONTEXT: "yes"
         run: python scripts/rehearse_tenant_context.py
+      - name: Rehearse same-learner allocation guards under isolated PostgreSQL 17
+        env:
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          CHIKORO_REHEARSAL_ALLOCATION_GUARD: "yes"
+        run: python scripts/rehearse_financial_allocation_guard.py
 
   web-build:
     runs-on: ubuntu-latest
