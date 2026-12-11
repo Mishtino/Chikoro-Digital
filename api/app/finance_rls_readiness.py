@@ -54,7 +54,7 @@ def evaluate_finance_rls_catalog(
         if policies == 0:
             blocking.append(f"No RLS policies exist on {table}")
         if enabled and not forced:
-            warnings.append(f"FORCE ROW LEVEL SECURITY is not enabled on {table}")
+            blocking.append(f"FORCE ROW LEVEL SECURITY is not enabled on {table}")
 
     if not allocation_has_student_id:
         warnings.append(
