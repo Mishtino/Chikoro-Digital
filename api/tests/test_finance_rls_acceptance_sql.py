@@ -26,3 +26,8 @@ def test_financial_acceptance_sql_warns_text_match_is_not_authorization_proof():
     sql = SQL_PATH.read_text(encoding="utf-8")
     assert "not a semantic authorization proof" in sql
     assert "two real school fixtures" in sql
+
+
+def test_update_policy_diagnostic_uses_using_when_with_check_is_omitted():
+    sql = SQL_PATH.read_text(encoding="utf-8")
+    assert "COALESCE(policies.with_check_expression, policies.using_expression, '')" in sql
