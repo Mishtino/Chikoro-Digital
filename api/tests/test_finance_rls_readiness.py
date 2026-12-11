@@ -182,3 +182,27 @@ def test_target_guard_requires_tls():
         assert "TLS" in str(exc)
     else:
         raise AssertionError("Audit must refuse non-TLS database URLs")
+
+
+def test_audit_fails_closed_when_runtime_role_privilege_metadata_is_missing():
+    role = runtime_role_rows()[0]
+    del role["rolbypassrls"]
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=[role],
+    )
+    assert report["ready"] is False
+    assert any("unverifiable privilege metadata: rolbypassrls" in item
+               for item in report["blocking_findings"])
+
+
+def test_audit_fails_closed_when_runtime_role_privilege_metadata_is_null():
+    role = runtime_role_rows()[0]
+    role["member_of_bypassrls_role"] = None
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(), allocation_has_student_id=True, tenant_scope_verified=True,
+        role_rows=[role],
+    )
+    assert report["ready"] is False
+    assert any("unverifiable privilege metadata: member_of_bypassrls_role" in item
+               for item in report["blocking_findings"])

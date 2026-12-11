@@ -66,20 +66,31 @@ def evaluate_finance_rls_catalog(
     if runtime_role is None:
         blocking.append(f"Required restricted runtime role is missing: {REQUIRED_RUNTIME_ROLE}")
     else:
-        if bool(runtime_role.get("rolsuper")):
-            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not be a superuser")
-        if bool(runtime_role.get("rolbypassrls")):
-            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS")
-        if not bool(runtime_role.get("rolcanlogin")):
-            blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login")
-        if bool(runtime_role.get("member_of_superuser_role")):
+        required_flags = (
+            "rolsuper", "rolbypassrls", "rolcanlogin",
+            "member_of_superuser_role", "member_of_bypassrls_role",
+        )
+        unknown_flags = [flag for flag in required_flags if not isinstance(runtime_role.get(flag), bool)]
+        if unknown_flags:
             blocking.append(
-                f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a superuser role"
+                f"Runtime role {REQUIRED_RUNTIME_ROLE} has unverifiable privilege metadata: "
+                + ", ".join(unknown_flags)
             )
-        if bool(runtime_role.get("member_of_bypassrls_role")):
-            blocking.append(
-                f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a BYPASSRLS role"
-            )
+        else:
+            if runtime_role["rolsuper"]:
+                blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not be a superuser")
+            if runtime_role["rolbypassrls"]:
+                blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must not bypass RLS")
+            if not runtime_role["rolcanlogin"]:
+                blocking.append(f"Runtime role {REQUIRED_RUNTIME_ROLE} must support login")
+            if runtime_role["member_of_superuser_role"]:
+                blocking.append(
+                    f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a superuser role"
+                )
+            if runtime_role["member_of_bypassrls_role"]:
+                blocking.append(
+                    f"Runtime role {REQUIRED_RUNTIME_ROLE} must not inherit membership in a BYPASSRLS role"
+                )
 
     if not tenant_scope_verified and not any(
         finding.startswith("No RLS policies exist on ") for finding in blocking
@@ -97,11 +108,11 @@ def evaluate_finance_rls_catalog(
         "runtime_role": {
             "name": REQUIRED_RUNTIME_ROLE,
             "present": runtime_role is not None,
-            "superuser": bool(runtime_role.get("rolsuper")) if runtime_role else None,
-            "bypass_rls": bool(runtime_role.get("rolbypassrls")) if runtime_role else None,
-            "can_login": bool(runtime_role.get("rolcanlogin")) if runtime_role else None,
-            "member_of_superuser_role": bool(runtime_role.get("member_of_superuser_role")) if runtime_role else None,
-            "member_of_bypassrls_role": bool(runtime_role.get("member_of_bypassrls_role")) if runtime_role else None,
+            "superuser": runtime_role.get("rolsuper") if runtime_role else None,
+            "bypass_rls": runtime_role.get("rolbypassrls") if runtime_role else None,
+            "can_login": runtime_role.get("rolcanlogin") if runtime_role else None,
+            "member_of_superuser_role": runtime_role.get("member_of_superuser_role") if runtime_role else None,
+            "member_of_bypassrls_role": runtime_role.get("member_of_bypassrls_role") if runtime_role else None,
         },
         "tables": tables,
     }
