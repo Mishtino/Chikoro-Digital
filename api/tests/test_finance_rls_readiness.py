@@ -71,13 +71,25 @@ def test_audit_blocks_when_rls_is_disabled():
     assert len(report["blocking_findings"]) == len(FINANCIAL_TABLES) + 1
 
 
-def test_audit_warns_when_force_rls_is_not_enabled():
+def test_audit_blocks_when_force_rls_is_not_enabled():
     report = evaluate_finance_rls_catalog(
         catalog_rows(forced=False), allocation_has_student_id=True,
         tenant_scope_verified=True, role_rows=runtime_role_rows(),
     )
+    assert report["ready"] is False
+    assert report["blocking_findings"] == [
+        f"FORCE ROW LEVEL SECURITY is not enabled on {table}"
+        for table in FINANCIAL_TABLES
+    ]
+
+
+def test_audit_accepts_force_rls_on_every_financial_table():
+    report = evaluate_finance_rls_catalog(
+        catalog_rows(forced=True), allocation_has_student_id=True,
+        tenant_scope_verified=True, role_rows=runtime_role_rows(),
+    )
     assert report["ready"] is True
-    assert len(report["warnings"]) == len(FINANCIAL_TABLES)
+    assert report["blocking_findings"] == []
 
 
 def test_audit_blocks_missing_financial_table():
