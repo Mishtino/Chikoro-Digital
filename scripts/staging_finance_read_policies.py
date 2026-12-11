@@ -37,6 +37,10 @@ def install_finance_read_policies(connection, runtime_role):
     }
     for table, predicate in predicates.items():
         connection.execute(text(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY"))
+        connection.execute(text(f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY"))
+        forced = connection.scalar(text("SELECT relforcerowsecurity FROM pg_class WHERE oid=to_regclass(:table)"), {"table": "public." + table})
+        if not forced:
+            raise AssertionError("FORCE ROW LEVEL SECURITY missing for " + table)
         columns = " (id,school_id)" if table == "students" else ""
         connection.execute(text(f"GRANT SELECT{columns} ON public.{table} TO {runtime_role}"))
         connection.execute(text(f"CREATE POLICY finance_read ON public.{table} FOR SELECT TO {runtime_role} USING ({predicate})"))

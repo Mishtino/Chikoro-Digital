@@ -14,6 +14,9 @@ def install_finance_write_policies(connection, role):
         AND current_setting('app.is_platform_admin',true)='false'"""
     actor = "NULLIF(current_setting('app.local_user_id',true),'')::int"
     connection.execute(text("ALTER TABLE public.schools ENABLE ROW LEVEL SECURITY"))
+    connection.execute(text("ALTER TABLE public.schools FORCE ROW LEVEL SECURITY"))
+    if not connection.scalar(text("SELECT relforcerowsecurity FROM pg_class WHERE oid=to_regclass('public.schools')")):
+        raise AssertionError("FORCE ROW LEVEL SECURITY missing for schools")
     school_scope = base.replace('school_id=', 'id=', 1)
     connection.execute(text(f"GRANT SELECT (id),UPDATE (id) ON public.schools TO {role}"))
     connection.execute(text(f"CREATE POLICY finance_lock_read ON public.schools FOR SELECT TO {role} USING ({school_scope})"))
@@ -69,6 +72,9 @@ def install_finance_write_policies(connection, role):
         BEFORE UPDATE ON public.payments FOR EACH ROW
         EXECUTE FUNCTION public.rehearsal_payment_void_guard()"""))
     connection.execute(text("ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY"))
+    connection.execute(text("ALTER TABLE public.audit_logs FORCE ROW LEVEL SECURITY"))
+    if not connection.scalar(text("SELECT relforcerowsecurity FROM pg_class WHERE oid=to_regclass('public.audit_logs')")):
+        raise AssertionError("FORCE ROW LEVEL SECURITY missing for audit_logs")
     audit_scope=base + f" AND actor_user_id={actor}"
     connection.execute(text(f"GRANT SELECT (id), INSERT (school_id,actor_user_id,action,entity_type,entity_id,details,created_at) ON public.audit_logs TO {role}"))
     connection.execute(text(f"CREATE POLICY own_finance_audit_read ON public.audit_logs FOR SELECT TO {role} USING ({audit_scope})"))
