@@ -25,9 +25,14 @@ export default function PortalLogin() {
         await supabase.auth.signOut();
         throw new Error(profile.detail || 'Your account is not yet activated. Contact your school administrator.');
       }
-      if (profile.role === 'parent') { router.push('/portal/parent'); return; }
-      if (profile.role !== 'student') { await supabase.auth.signOut(); throw new Error('This account does not have student portal access.'); }
-      router.push('/portal/fees');
+      if (profile.role === 'parent') { router.replace('/portal/parent'); return; }
+      if (profile.role === 'student') { router.replace('/portal/fees'); return; }
+      if (['owner', 'headmaster', 'bursar', 'teacher'].includes(profile.role) && profile.school_id) {
+        router.replace('/school-admin/dashboard');
+        return;
+      }
+      await supabase.auth.signOut();
+      throw new Error('This account does not have access to the school portal. Contact your school administrator.');
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   return (
