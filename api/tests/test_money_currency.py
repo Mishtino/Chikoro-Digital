@@ -62,6 +62,7 @@ def test_automatic_allocation_never_crosses_currencies(db_session):
     ).all()
     assert len(allocations) == 1
     assert allocations[0].invoice_id == usd.id
+    assert allocations[0].student_id == student.id
 
 
 def test_invoice_balance_ignores_mismatched_currency_allocations(db_session):
@@ -77,6 +78,7 @@ def test_invoice_balance_ignores_mismatched_currency_allocations(db_session):
     db_session.flush()
     db_session.add(PaymentAllocation(
         school_id=usd.school_id,
+        student_id=wrong_currency_payment.student_id,
         payment_id=wrong_currency_payment.id,
         invoice_id=usd.id,
         amount=Decimal("25.00"),
@@ -113,6 +115,7 @@ def test_invoice_balance_ignores_allocations_from_another_school(db_session):
     # must not treat another school's payment as money received by this school.
     db_session.add(PaymentAllocation(
         school_id=school.id,
+        student_id=foreign_payment.student_id,
         payment_id=foreign_payment.id,
         invoice_id=usd.id,
         amount=Decimal("40.00"),
@@ -144,6 +147,7 @@ def test_invoice_balance_ignores_allocations_from_another_student_in_same_school
     db_session.flush()
     db_session.add(PaymentAllocation(
         school_id=school.id,
+        student_id=other_payment.student_id,
         payment_id=other_payment.id,
         invoice_id=usd.id,
         amount=Decimal("35.00"),
@@ -167,6 +171,7 @@ def test_student_balance_uses_school_scoped_payment_totals(db_session):
     db_session.flush()
     db_session.add(PaymentAllocation(
         school_id=school.id,
+        student_id=payment.student_id,
         payment_id=payment.id,
         invoice_id=usd.id,
         amount=Decimal("30.00"),

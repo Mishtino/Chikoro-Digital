@@ -204,8 +204,8 @@ def test_payment_cannot_allocate_twice_to_same_invoice(db_session):
     db_session.commit()
 
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=payment.id,
-        invoice_id=invoice.id, amount=5,
+        school_id=school.id, student_id=payment.student_id,
+        payment_id=payment.id, invoice_id=invoice.id, amount=5,
     ))
     db_session.commit()
     db_session.add(PaymentAllocation(
@@ -454,8 +454,8 @@ def test_database_rejects_cross_school_payment_allocation(db_session):
     db_session.flush()
 
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=payment.id,
-        invoice_id=invoice.id, amount=10,
+        school_id=school.id, student_id=payment.student_id,
+        payment_id=payment.id, invoice_id=invoice.id, amount=10,
     ))
     with pytest.raises(IntegrityError):
         db_session.commit()

@@ -111,9 +111,10 @@ def test_duplicate_paid_paynow_webhooks_create_one_payment_allocation_and_receip
     payment = db_session.query(Payment).filter(
         Payment.reference == f"paynow:{attempt.id}"
     ).one()
-    assert db_session.query(PaymentAllocation).filter(
+    allocation = db_session.query(PaymentAllocation).filter(
         PaymentAllocation.payment_id == payment.id
-    ).count() == 1
+    ).one()
+    assert allocation.student_id == student.id
     assert db_session.query(Receipt).filter(
         Receipt.payment_id == payment.id
     ).count() == 1
@@ -660,7 +661,8 @@ def test_verified_paynow_attempt_is_not_settled_above_remaining_invoice_balance(
     db_session.add(prior_payment)
     db_session.flush()
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=prior_payment.id,
+        school_id=school.id, student_id=prior_payment.student_id,
+        payment_id=prior_payment.id,
         invoice_id=invoice.id, amount=20,
     ))
     attempt = PaynowAttempt(
