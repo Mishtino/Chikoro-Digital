@@ -98,6 +98,23 @@ def test_migration_backfills_student_identity_and_fails_closed():
     assert "set student_id = p.student_id" in sql
     assert "alter column student_id set not null" in sql
     assert "where student_id is null" in sql
-    assert "p.student_id <> i.student_id" in sql
-    assert "pa.school_id <> p.school_id" in sql
-    assert "pa.school_id <> i.school_id" in sql
+
+    # NULL-safe comparisons are essential: <> evaluates to UNKNOWN if either
+    # operand is NULL and could let an incomplete ownership tuple pass.
+    null_safe_guards = (
+        "pa.school_id is distinct from p.school_id",
+        "pa.school_id is distinct from i.school_id",
+        "p.school_id is distinct from i.school_id",
+        "p.student_id is distinct from i.student_id",
+    )
+    for guard in null_safe_guards:
+        assert guard in sql
+
+    legacy_nullable_guards = (
+        "pa.school_id <> p.school_id",
+        "pa.school_id <> i.school_id",
+        "p.school_id <> i.school_id",
+        "p.student_id <> i.student_id",
+    )
+    for guard in legacy_nullable_guards:
+        assert guard not in sql

@@ -53,7 +53,12 @@ def test_financial_migration_rejects_cross_student_allocations():
     ).lower()
     assert "join public.payments p on p.id = pa.payment_id" in sql
     assert "join public.invoices i on i.id = pa.invoice_id" in sql
-    assert "pa.school_id <> p.school_id" in sql
-    assert "pa.school_id <> i.school_id" in sql
-    assert "p.student_id <> i.student_id" in sql
-    assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+    assert "pa.school_id is distinct from p.school_id" in sql
+    assert "pa.school_id is distinct from i.school_id" in sql
+    assert "p.school_id is distinct from i.school_id" in sql
+    assert "p.student_id is distinct from i.student_id" in sql
+    assert "pa.school_id <> p.school_id" not in sql
+    assert "pa.school_id <> i.school_id" not in sql
+    assert "p.school_id <> i.school_id" not in sql
+    assert "p.student_id <> i.student_id" not in sql
+    assert "raise exception 'cross-school or cross-student allocations exist" in sql
