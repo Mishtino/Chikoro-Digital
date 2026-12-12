@@ -15,6 +15,8 @@ export default function SchoolAdminDashboard() {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [issuedPin, setIssuedPin] = useState('');
+  const [staffInvite, setStaffInvite] = useState({ email: '', full_name: '', role: 'teacher' });
+  const [invitingStaff, setInvitingStaff] = useState(false);
   const [form, setForm] = useState({
     first_name: '', last_name: '', form: '',
     student_email: '', guardian_name: '', guardian_phone: '', guardian_email: '',
@@ -79,6 +81,25 @@ export default function SchoolAdminDashboard() {
     }
   }
 
+  async function inviteStaff(event) {
+    event.preventDefault();
+    setInvitingStaff(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await api('/users/invitations', {
+        method: 'POST',
+        body: JSON.stringify(staffInvite),
+      });
+      setNotice(`Invitation sent to ${result.email} for the ${result.role} role.`);
+      setStaffInvite({ email: '', full_name: '', role: 'teacher' });
+    } catch (err) {
+      setError(err.message || 'Staff invitation failed.');
+    } finally {
+      setInvitingStaff(false);
+    }
+  }
+
   async function logout() {
     await getSupabaseBrowserClient().auth.signOut();
     router.replace('/portal/login');
@@ -113,6 +134,17 @@ export default function SchoolAdminDashboard() {
         <p>Give this one-time PIN securely to the student. It will not be shown again after leaving this page.</p>
         <p style={{ fontSize: 28, letterSpacing: 5, fontWeight: 800 }}>{issuedPin}</p>
         <button type="button" onClick={() => navigator.clipboard?.writeText(issuedPin)}>Copy PIN</button>
+      </section>}
+
+      {['owner', 'headmaster'].includes(profile?.role) && <section className="card" style={{ marginTop: 20 }}>
+        <h2>Invite school staff</h2>
+        <p style={{ color: '#64748b' }}>Invite teachers and bursars to this school. They must accept the email invitation before they can sign in.</p>
+        <form onSubmit={inviteStaff} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+          <label>Staff full name<input required minLength={2} maxLength={200} value={staffInvite.full_name} onChange={e => setStaffInvite({ ...staffInvite, full_name: e.target.value })} /></label>
+          <label>Work email<input required type="email" value={staffInvite.email} onChange={e => setStaffInvite({ ...staffInvite, email: e.target.value })} /></label>
+          <label>Role<select value={staffInvite.role} onChange={e => setStaffInvite({ ...staffInvite, role: e.target.value })}><option value="teacher">Teacher</option><option value="bursar">Bursar</option></select></label>
+          <div style={{ display: 'flex', alignItems: 'end' }}><button type="submit" disabled={invitingStaff} style={{ width: '100%' }}>{invitingStaff ? 'Sending invitation…' : 'Invite staff member'}</button></div>
+        </form>
       </section>}
 
       <section className="card" style={{ marginTop: 20 }}>
