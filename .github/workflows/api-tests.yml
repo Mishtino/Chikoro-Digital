@@ -10,6 +10,8 @@ on:
   pull_request:
     paths:
       - "api/**"
+      - "web/**"
+      - "admin/**"
       - ".github/workflows/api-tests.yml"
 
 jobs:
