@@ -22,7 +22,7 @@ export default function PortalFees() {
           setData(feeData);
           const availableTerms = termData.terms || [];
           setTerms(availableTerms);
-          setSelectedTermId(availableTerms.length ? String(availableTerms[0].id) : '');
+          setSelectedTermId(availableTerms.length ? String(availableTerms[0].id) : '');\n          setPaymentHistory(paymentData.payments || paymentData.payment_history || []);
         }
       }).catch((e) => { if (active) setError(e.message); });
     }).catch(() => router.push('/portal/login'));
