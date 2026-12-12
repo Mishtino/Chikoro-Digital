@@ -37,6 +37,32 @@ def run():
             raise RuntimeError("Refusing rehearsal: public schema is not empty")
 
         db.execute(SCHEMA.read_text(encoding="utf-8"))
+
+        # db/schema.sql is generated from the CURRENT ORM and therefore already
+        # contains several constraints introduced by the proposed migration.
+        # Rewind only those migration-owned objects in this disposable,
+        # verified-empty database so the rehearsal models the pre-migration
+        # schema rather than accidentally testing a second application.
+        db.execute("""ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS fk_payment_allocation_payment_school_student;
+            ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS fk_payment_allocation_invoice_school_student;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_student_term_per_school;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_school_id_id;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_school_student_id;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_reference_per_school;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_school_id_id;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_school_student_id;
+            ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS uq_payment_allocation_per_invoice;
+            ALTER TABLE public.payment_allocations
+            DROP COLUMN IF EXISTS student_id;""")
         db.execute("""INSERT INTO schools (id, code, name) VALUES
                       (1, 'S1', 'School One'), (2, 'S2', 'School Two');
                       INSERT INTO students (id, school_id, student_number, first_name, last_name)
