@@ -9,7 +9,6 @@ export default function ParentPortal() {
   const [selectedId, setSelectedId] = useState('');
   const [fees, setFees] = useState(null);
   const [paymentHistory, setPaymentHistory] = useState([]);
-  const [paymentHistory, setPaymentHistory] = useState([]);
   const [results, setResults] = useState(null);
   const [terms, setTerms] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState('');

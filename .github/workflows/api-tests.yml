@@ -50,6 +50,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install web dependencies
         run: npm install --no-audit --no-fund
+      - name: Check portal source regression contracts
+        run: node --test tests/*.test.mjs
       - name: Build web portal
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
