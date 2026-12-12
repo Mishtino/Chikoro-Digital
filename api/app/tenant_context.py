@@ -32,8 +32,11 @@ class TenantContextSession(Session):
     """Reapply context at each transaction; clear it when a Session is closed."""
 
     def bind_tenant_context(self, context: TenantContext):
-        if self.in_transaction():
-            raise RuntimeError("Bind verified context before starting a transaction")
+        # A Session is request-scoped: never allow a later caller to replace
+        # the identity already bound to it, even between transactions.
+        if (self.in_transaction() or self.info.get("tenant_context")
+                or self.info.get("verified_subject")):
+            raise RuntimeError("Bind verified context only on a fresh Session")
         if not isinstance(context, TenantContext):
             raise TypeError("TenantContext required")
         self.info["tenant_context"] = context
