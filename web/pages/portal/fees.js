@@ -7,7 +7,7 @@ export default function PortalFees() {
   const router = useRouter();
   const [data, setData] = useState(null);
   const [results, setResults] = useState(null);
-  const [terms, setTerms] = useState([]);
+  const [terms, setTerms] = useState([]);\n  const [paymentHistory, setPaymentHistory] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState('');
   const [error, setError] = useState('');
   const [paymentError, setPaymentError] = useState('');
@@ -17,7 +17,7 @@ export default function PortalFees() {
     getSupabaseBrowserClient().auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError || !data.session) { router.push('/portal/login'); return; }
-      Promise.all([api('/portal/fee-status'), api('/portal/terms')]).then(([feeData, termData]) => {
+      Promise.all([api('/portal/fee-status'), api('/portal/terms'), api('/portal/payment-history')]).then(([feeData, termData, paymentData]) => {
         if (active) {
           setData(feeData);
           const availableTerms = termData.terms || [];
@@ -77,6 +77,22 @@ export default function PortalFees() {
             ))}
           </tbody>
         </table>
+        <section style={{ marginTop: '2rem' }}>
+          <h2>Payment history & receipts</h2>
+          {!paymentHistory.length && <p>No recorded payments or receipts yet.</p>}
+          {!!paymentHistory.length && <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr><th align="left">Receipt</th><th align="left">Date</th><th align="right">Amount</th><th align="left">Method</th><th align="left">Reference</th><th align="left">Status</th></tr></thead>
+              <tbody>{paymentHistory.map(payment => <tr key={payment.payment_id}>
+                <td>{payment.receipt_number}</td>
+                <td>{payment.received_at ? new Date(payment.received_at).toLocaleDateString() : '—'}</td>
+                <td align="right">{Number(payment.amount).toFixed(2)} {payment.currency}</td>
+                <td>{payment.method}</td><td>{payment.reference || '—'}</td>
+                <td>{payment.voided ? 'Voided' : 'Recorded'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+        </section>
         {!!terms.length && <div style={{ marginTop: '2rem' }}>
           <label htmlFor="student-term" style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>Report-card term</label>
           <select id="student-term" value={selectedTermId} onChange={event => setSelectedTermId(event.target.value)} style={{ width: '100%', maxWidth: 420, padding: 12, borderRadius: 8 }}>
