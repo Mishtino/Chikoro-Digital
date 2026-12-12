@@ -660,7 +660,8 @@ def test_verified_paynow_attempt_is_not_settled_above_remaining_invoice_balance(
     db_session.add(prior_payment)
     db_session.flush()
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=prior_payment.id,
+        school_id=school.id, student_id=prior_payment.student_id,
+        payment_id=prior_payment.id,
         invoice_id=invoice.id, amount=20,
     ))
     attempt = PaynowAttempt(
