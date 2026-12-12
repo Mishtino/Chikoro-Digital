@@ -1,7 +1,8 @@
 from typing import List, Optional
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -62,7 +63,7 @@ def list_users(school_id: Optional[int] = None, principal: SupabasePrincipal = D
 
 
 class UserInvitationRequest(BaseModel):
-    email: EmailStr
+    email: str
     full_name: str
     role: str = "teacher"
 
@@ -79,7 +80,10 @@ class UserInvitationRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value):
-        return str(value).strip().lower()
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", normalized):
+            raise ValueError("Enter a valid email address")
+        return normalized
 
     @field_validator("role")
     @classmethod
