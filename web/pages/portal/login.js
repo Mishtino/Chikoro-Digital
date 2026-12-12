@@ -39,7 +39,7 @@ export default function PortalLogin() {
         throw new Error(profile.detail || 'Your account is not yet activated. Contact your school administrator.');
       }
       if (profile.role === 'parent') { router.replace('/portal/parent'); return; }
-      if (profile.role === 'student') { router.replace('/portal/fees'); return; }
+      if (profile.role === 'student') { router.replace('/portal/dashboard'); return; }
       await supabase.auth.signOut();
       throw new Error('This account is not a student or parent account. School staff should use the School Administrator Portal.');
     } catch (err) { setError(err.message); } finally { setLoading(false); }
