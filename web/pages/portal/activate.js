@@ -46,7 +46,7 @@ export default function ParentActivate() {
         method: 'POST',
         body: JSON.stringify({ pin }),
       });
-      router.replace(activationType === 'student' ? '/portal/fees' : '/portal/parent');
+      router.replace(activationType === 'student' ? '/portal/dashboard' : '/portal/parent');
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
