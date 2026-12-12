@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.database import get_db
 from app.deps_supabase import get_supabase_principal, SupabasePrincipal
 from app.models.student import Student, Contact
-from app.models.payment import Invoice
+from app.models.payment import Invoice, Payment, PaymentAllocation, Receipt
 from app.services.money import invoice_balance
 
 router = APIRouter(prefix="/portal", tags=["portal"])
@@ -333,3 +333,50 @@ def portal_me(principal: SupabasePrincipal = Depends(get_supabase_principal), db
     if user is None or not user.is_active:
         raise HTTPException(status_code=403, detail="Account is inactive")
     return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": principal.role, "school_id": principal.school_id}
+
+
+def _payment_history(student: Student, db: Session):
+    rows = db.query(Payment, Receipt).join(
+        Receipt, Receipt.payment_id == Payment.id
+    ).filter(
+        Payment.school_id == student.school_id,
+        Payment.student_id == student.id,
+        Receipt.school_id == student.school_id,
+    ).order_by(Payment.received_at.desc(), Payment.id.desc()).all()
+    history = []
+    for payment, receipt in rows:
+        allocations = db.query(PaymentAllocation, Invoice).join(
+            Invoice, Invoice.id == PaymentAllocation.invoice_id
+        ).filter(
+            PaymentAllocation.payment_id == payment.id,
+            PaymentAllocation.school_id == student.school_id,
+            Invoice.school_id == student.school_id,
+            Invoice.student_id == student.id,
+        ).all()
+        history.append({
+            "payment_id": payment.id,
+            "receipt_number": receipt.receipt_number,
+            "received_at": payment.received_at.isoformat() if payment.received_at else None,
+            "amount": float(payment.amount),
+            "currency": payment.currency,
+            "method": payment.method,
+            "reference": payment.reference,
+            "voided": bool(payment.voided),
+            "allocations": [
+                {"invoice_number": invoice.invoice_number, "amount": float(allocation.amount)}
+                for allocation, invoice in allocations
+            ],
+        })
+    return {"payments": history}
+
+
+@router.get("/payment-history")
+def student_payment_history(principal: SupabasePrincipal = Depends(get_supabase_principal), db: Session = Depends(get_db)):
+    student = _student_portal_student(principal, db)
+    return _payment_history(student, db)
+
+
+@router.get("/parent/children/{student_id}/payment-history")
+def parent_child_payment_history(student_id: int, principal: SupabasePrincipal = Depends(get_supabase_principal), db: Session = Depends(get_db)):
+    student = _parent_student(principal, student_id, db)
+    return _payment_history(student, db)

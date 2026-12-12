@@ -23,3 +23,6 @@ canonical migration chain.
 
 See `docs/SUPABASE_MIGRATION_RECONCILIATION.md` for the recovery record,
 schema differences, and release checklist.
+
+
+The attendance schema is a proposed migration at `supabase/proposed_migrations/20261212120000_add_school_attendance.sql`. It is intentionally not part of the canonical migration chain and has not been applied. Validate it against a staging database and obtain release approval before applying it.
