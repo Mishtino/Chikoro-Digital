@@ -29,13 +29,13 @@ export default function SchoolAdminDashboard() {
       const supabase = getSupabaseBrowserClient();
       const { data, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !data.session) {
-        router.replace('/portal/login');
+        router.replace('/school-admin/login');
         return;
       }
       const identity = await api('/auth/supabase/me');
       if (!STAFF_ROLES.includes(identity.role) || !identity.school_id) {
         await supabase.auth.signOut();
-        router.replace('/portal/login');
+        router.replace('/school-admin/login');
         return;
       }
       setProfile(identity);
@@ -102,7 +102,7 @@ export default function SchoolAdminDashboard() {
 
   async function logout() {
     await getSupabaseBrowserClient().auth.signOut();
-    router.replace('/portal/login');
+    router.replace('/school-admin/login');
   }
 
   const visibleStudents = useMemo(() => {
