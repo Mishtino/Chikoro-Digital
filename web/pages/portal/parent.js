@@ -7,7 +7,9 @@ export default function ParentPortal() {
   const router = useRouter();
   const [children, setChildren] = useState([]);
   const [selectedId, setSelectedId] = useState('');
-  const [fees, setFees] = useState(null);\n  const [paymentHistory, setPaymentHistory] = useState([]);
+  const [fees, setFees] = useState(null);
+  const [paymentHistory, setPaymentHistory] = useState([]);
+  const [paymentHistory, setPaymentHistory] = useState([]);
   const [results, setResults] = useState(null);
   const [terms, setTerms] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState('');
@@ -47,6 +49,7 @@ export default function ParentPortal() {
     async function loadChild() {
       if (!selectedId) {
         setFees(null);
+        setPaymentHistory([]);
         setResults(null);
         setTerms([]);
         setSelectedTermId('');
@@ -56,18 +59,21 @@ export default function ParentPortal() {
       }
       setError('');
       setFees(null);
+      setPaymentHistory([]);
       setResults(null);
       setTerms([]);
       setSelectedTermId('');
       setTermsLoaded(false);
       setPaymentError('');
       try {
-        const [feeData, termData] = await Promise.all([
+        const [feeData, termData, paymentData] = await Promise.all([
           api('/portal/parent/children/' + selectedId + '/fee-status'),
           api('/portal/parent/children/' + selectedId + '/terms'),
+          api('/portal/parent/children/' + selectedId + '/payment-history'),
         ]);
         if (active) {
           setFees(feeData);
+          setPaymentHistory(paymentData.payments || []);
           const availableTerms = termData.terms || [];
           setTerms(availableTerms);
           setSelectedTermId(availableTerms.length ? String(availableTerms[0].id) : '');
