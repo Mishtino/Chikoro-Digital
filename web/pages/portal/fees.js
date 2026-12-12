@@ -7,7 +7,7 @@ export default function PortalFees() {
   const router = useRouter();
   const [data, setData] = useState(null);
   const [results, setResults] = useState(null);
-  const [terms, setTerms] = useState([]);\n  const [paymentHistory, setPaymentHistory] = useState([]);
+  const [terms, setTerms] = useState([]);  const [paymentHistory, setPaymentHistory] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState('');
   const [error, setError] = useState('');
   const [paymentError, setPaymentError] = useState('');
@@ -22,7 +22,8 @@ export default function PortalFees() {
           setData(feeData);
           const availableTerms = termData.terms || [];
           setTerms(availableTerms);
-          setSelectedTermId(availableTerms.length ? String(availableTerms[0].id) : '');\n          setPaymentHistory(paymentData.payments || paymentData.payment_history || []);
+          setSelectedTermId(availableTerms.length ? String(availableTerms[0].id) : '');
+          setPaymentHistory(paymentData.payments || paymentData.payment_history || []);
         }
       }).catch((e) => { if (active) setError(e.message); });
     }).catch(() => router.push('/portal/login'));
