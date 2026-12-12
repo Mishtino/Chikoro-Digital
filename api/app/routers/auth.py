@@ -328,4 +328,5 @@ def supabase_me(principal: SupabasePrincipal = Depends(get_supabase_principal)):
         "role": principal.role,
         "is_admin": principal.is_admin,
         "is_platform_admin": principal.is_platform_admin,
+        "is_platform_staff": principal.is_platform_staff,
     }
