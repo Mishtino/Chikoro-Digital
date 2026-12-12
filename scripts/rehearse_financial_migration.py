@@ -37,6 +37,32 @@ def run():
             raise RuntimeError("Refusing rehearsal: public schema is not empty")
 
         db.execute(SCHEMA.read_text(encoding="utf-8"))
+
+        # db/schema.sql is generated from the CURRENT ORM and therefore already
+        # contains several constraints introduced by the proposed migration.
+        # Rewind only those migration-owned objects in this disposable,
+        # verified-empty database so the rehearsal models the pre-migration
+        # schema rather than accidentally testing a second application.
+        db.execute("""ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS fk_payment_allocation_payment_school_student;
+            ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS fk_payment_allocation_invoice_school_student;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_student_term_per_school;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_school_id_id;
+            ALTER TABLE public.invoices
+            DROP CONSTRAINT IF EXISTS uq_invoice_school_student_id;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_reference_per_school;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_school_id_id;
+            ALTER TABLE public.payments
+            DROP CONSTRAINT IF EXISTS uq_payment_school_student_id;
+            ALTER TABLE public.payment_allocations
+            DROP CONSTRAINT IF EXISTS uq_payment_allocation_per_invoice;
+            ALTER TABLE public.payment_allocations
+            DROP COLUMN IF EXISTS student_id;""")
         db.execute("""INSERT INTO schools (id, code, name) VALUES
                       (1, 'S1', 'School One'), (2, 'S2', 'School Two');
                       INSERT INTO students (id, school_id, student_number, first_name, last_name)
@@ -55,8 +81,8 @@ def run():
         migration = MIGRATION.read_text(encoding="utf-8")
         expected = (
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
-            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school",
-            "fk_payment_allocation_invoice_school", "uq_invoice_school_id_id",
+            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school_student",
+            "fk_payment_allocation_invoice_school_student", "uq_invoice_school_id_id",
             "uq_payment_school_id_id",
         )
 
@@ -110,7 +136,7 @@ def run():
         try:
             db.execute(migration)
         except psycopg.errors.RaiseException as exc:
-            assert "already exists; inspect it" in str(exc), str(exc)
+            assert "already exists; inspect before applying" in str(exc), str(exc)
             db.rollback()
         else:
             raise AssertionError("Repeated proposal should require inspection")
@@ -126,8 +152,8 @@ def run():
             ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 5)"),
             ("duplicate payment reference", "uq_payment_reference_per_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (11, 1, 1, 5, 'PAY-1')"),
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
-            ("cross-school payment", "fk_payment_allocation_payment_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
-            ("cross-school invoice", "fk_payment_allocation_invoice_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
+            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
         )
         for label, constraint, sql in rejected:
             try:
