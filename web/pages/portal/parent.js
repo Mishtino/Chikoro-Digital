@@ -7,7 +7,7 @@ export default function ParentPortal() {
   const router = useRouter();
   const [children, setChildren] = useState([]);
   const [selectedId, setSelectedId] = useState('');
-  const [fees, setFees] = useState(null);
+  const [fees, setFees] = useState(null);\n  const [paymentHistory, setPaymentHistory] = useState([]);
   const [results, setResults] = useState(null);
   const [terms, setTerms] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState('');
@@ -158,6 +158,24 @@ export default function ParentPortal() {
             <tbody>{fees.invoices.map(invoice => <tr key={invoice.invoice_number}><td>{invoice.invoice_number}</td><td align="right">{Number(invoice.total).toFixed(2)} {invoice.currency}</td><td align="right">{Number(invoice.balance).toFixed(2)} {invoice.currency}</td></tr>)}</tbody>
           </table>
         </div>
+      </section>}
+
+      {fees && <section className="card" style={{ marginTop: 18 }}>
+        <h2>Payment history & receipts</h2>
+        {!paymentHistory.length && <p>No recorded payments or receipts for this learner yet.</p>}
+        {!!paymentHistory.length && <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr><th align="left">Receipt</th><th align="left">Date</th><th align="right">Amount</th><th align="left">Method</th><th align="left">Reference</th><th align="left">Status</th></tr></thead>
+            <tbody>{paymentHistory.map(payment => <tr key={payment.payment_id}>
+              <td>{payment.receipt_number || '—'}</td>
+              <td>{payment.received_at ? new Date(payment.received_at).toLocaleDateString() : '—'}</td>
+              <td align="right">{Number(payment.amount).toFixed(2)} {payment.currency}</td>
+              <td>{payment.method || '—'}</td>
+              <td>{payment.reference || '—'}</td>
+              <td>{payment.voided ? 'Voided' : 'Recorded'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
       </section>}
 
       {results && <section className="card" style={{ marginTop: 18 }}>
