@@ -124,7 +124,7 @@ export default function SchoolAdminDashboard() {
           <h1 style={{ margin: '8px 0' }}>School administration</h1>
           <p style={{ margin: 0 }}>Signed in as <strong>{profile?.role?.replaceAll('_', ' ')}</strong>. Your access is limited to your school.</p>
         </div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" onClick={() => router.push('/school-admin/academics')}>Academics</button><button type="button" onClick={logout}>Sign out</button></div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" onClick={() => router.push('/school-admin/academics')}>Academics</button><button type="button" onClick={() => router.push('/school-admin/attendance')}>Attendance</button><button type="button" onClick={logout}>Sign out</button></div>
       </header>
 
       {error && <p role="alert" style={{ color: '#b42318', background: '#fef2f2', padding: 12, borderRadius: 8 }}>{error}</p>}
