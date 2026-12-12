@@ -3,6 +3,7 @@
 Static contract tests only; disposable PostgreSQL rehearsal remains authoritative.
 """
 from pathlib import Path
+import re
 
 from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 
@@ -117,3 +118,19 @@ def test_migration_backfills_student_identity_and_fails_closed():
     )
     for comparison in unsafe_comparisons:
         assert comparison not in sql
+
+
+
+def test_post_migration_rehearsal_allocations_supply_student_identity():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    post_migration = script.split("# Seed a valid allocation", 1)[1]
+    allocation_inserts = re.findall(
+        r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+        post_migration,
+        flags=re.IGNORECASE,
+    )
+    assert len(allocation_inserts) == 4
+    for columns in allocation_inserts:
+        assert "student_id" in {column.strip().lower() for column in columns.split(",")}
