@@ -58,7 +58,7 @@ export default function SchoolAdminDashboard() {
       const payload = {
         ...form,
         form: form.form.trim() || null,
-        student_email: form.student_email.trim() || null,
+        student_email: form.student_email.trim(),
         guardian_name: form.guardian_name.trim() || null,
         guardian_phone: form.guardian_phone.trim() || null,
         guardian_email: form.guardian_email.trim() || null,
@@ -124,7 +124,7 @@ export default function SchoolAdminDashboard() {
           <label>First name<input required maxLength={100} value={form.first_name} onChange={e => setForm({ ...form, first_name: e.target.value })} /></label>
           <label>Last name<input required maxLength={100} value={form.last_name} onChange={e => setForm({ ...form, last_name: e.target.value })} /></label>
           <label>Form / class<input maxLength={50} placeholder="e.g. Form 2A" value={form.form} onChange={e => setForm({ ...form, form: e.target.value })} /></label>
-          <label>Student email (optional)<input type="email" value={form.student_email} onChange={e => setForm({ ...form, student_email: e.target.value })} /></label>
+          <label>Student email (required for portal login)<input required type="email" value={form.student_email} onChange={e => setForm({ ...form, student_email: e.target.value })} /></label>
           <label>Guardian name (optional)<input maxLength={150} value={form.guardian_name} onChange={e => setForm({ ...form, guardian_name: e.target.value })} /></label>
           <label>Guardian phone (optional)<input type="tel" value={form.guardian_phone} onChange={e => setForm({ ...form, guardian_phone: e.target.value })} /></label>
           <label>Guardian email (optional)<input type="email" value={form.guardian_email} onChange={e => setForm({ ...form, guardian_email: e.target.value })} /></label>
