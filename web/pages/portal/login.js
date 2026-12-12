@@ -40,12 +40,8 @@ export default function PortalLogin() {
       }
       if (profile.role === 'parent') { router.replace('/portal/parent'); return; }
       if (profile.role === 'student') { router.replace('/portal/fees'); return; }
-      if (['owner', 'headmaster', 'bursar', 'teacher'].includes(profile.role) && profile.school_id) {
-        router.replace('/school-admin/dashboard');
-        return;
-      }
       await supabase.auth.signOut();
-      throw new Error('This account does not have access to the school portal. Contact your school administrator.');
+      throw new Error('This account is not a student or parent account. School staff should use the School Administrator Portal.');
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }
   return (
@@ -66,7 +62,7 @@ export default function PortalLogin() {
           <div className="auth-links" style={{ marginTop: 12 }}><a href="/portal/forgot-password">Forgot password?</a><button type="button" onClick={resendVerification} disabled={resending}>{resending ? 'Sending…' : 'Resend verification email'}</button></div>
         </form>
         <div className="auth-divider"></div>
-        <div className="auth-links"><span>New here? <a href="/portal/student-register">Student activation</a> · <a href="/portal/register">Parent activation</a></span><a href="/">Change school</a></div>
+        <div className="auth-links"><span>New here? <a href="/portal/student-register">Student activation</a> · <a href="/portal/register">Parent activation</a></span><a href="/school-admin/login">School staff login</a> · <a href="/">Change school</a></div>
         <p className="auth-note">Your school-issued details are used to activate your account. If you need help, contact your school administrator.</p>
       </div></section>
     </main>
