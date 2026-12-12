@@ -86,3 +86,19 @@ def test_financial_rehearsal_rewinds_current_schema_only_after_empty_db_guard():
     for constraint in migration_owned_constraints:
         assert f"DROP CONSTRAINT IF EXISTS {constraint}" in rehearsal
     assert "DROP COLUMN IF EXISTS student_id" in rehearsal
+
+def test_financial_rehearsal_uses_exact_migration_constraint_names_and_repeat_guard():
+    rehearsal = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    migration = (
+        PROPOSED / "20261105_add_financial_uniqueness_backstops.sql"
+    ).read_text(encoding="utf-8")
+    for constraint in (
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    ):
+        assert constraint in migration
+        assert f'"{constraint}"' in rehearsal
+    assert "already exists; inspect before applying" in migration
+    assert 'assert "already exists; inspect before applying" in str(exc)' in rehearsal
