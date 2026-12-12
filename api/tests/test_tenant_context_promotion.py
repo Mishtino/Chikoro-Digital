@@ -72,3 +72,20 @@ def test_direct_context_binding_cannot_bypass_pending_identity_resolution():
 
     assert "tenant_context" not in session.info
     assert session.info["verified_subject"] == subject
+
+
+def test_reject_identity_resolution_clears_markers_even_if_rollback_fails():
+    session = TenantContextSession()
+    session.info["verified_subject"] = uuid4()
+    session.info["tenant_context"] = TenantContext(uuid4(), 7, 3, "owner")
+    session.rollback = Mock(side_effect=RuntimeError("rollback failed"))
+
+    try:
+        session.reject_identity_resolution()
+    except RuntimeError as exc:
+        assert str(exc) == "rollback failed"
+    else:
+        raise AssertionError("Rollback failure was not propagated")
+
+    assert "tenant_context" not in session.info
+    assert "verified_subject" not in session.info
