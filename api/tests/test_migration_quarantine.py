@@ -62,3 +62,43 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "p.school_id <> i.school_id" not in sql
     assert "p.student_id <> i.student_id" not in sql
     assert "raise exception 'cross-school or cross-student allocations exist" in sql
+
+def test_financial_rehearsal_rewinds_current_schema_only_after_empty_db_guard():
+    rehearsal = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    empty_guard = rehearsal.index('if non_system:')
+    schema_creation = rehearsal.index('db.execute(SCHEMA.read_text')
+    rewind = rehearsal.index('DROP COLUMN IF EXISTS student_id')
+    assert empty_guard < schema_creation < rewind
+
+    migration_owned_constraints = (
+        "uq_invoice_student_term_per_school",
+        "uq_invoice_school_id_id",
+        "uq_invoice_school_student_id",
+        "uq_payment_reference_per_school",
+        "uq_payment_school_id_id",
+        "uq_payment_school_student_id",
+        "uq_payment_allocation_per_invoice",
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    )
+    for constraint in migration_owned_constraints:
+        assert f"DROP CONSTRAINT IF EXISTS {constraint}" in rehearsal
+    assert "DROP COLUMN IF EXISTS student_id" in rehearsal
+
+def test_financial_rehearsal_uses_exact_migration_constraint_names_and_repeat_guard():
+    rehearsal = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    migration = (
+        PROPOSED / "20261105_add_financial_uniqueness_backstops.sql"
+    ).read_text(encoding="utf-8")
+    for constraint in (
+        "fk_payment_allocation_payment_school_student",
+        "fk_payment_allocation_invoice_school_student",
+    ):
+        assert constraint in migration
+        assert f'"{constraint}"' in rehearsal
+    assert "already exists; inspect before applying" in migration
+    assert 'assert "already exists; inspect before applying" in str(exc)' in rehearsal
