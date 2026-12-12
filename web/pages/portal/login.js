@@ -8,6 +8,19 @@ export default function PortalLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [notice, setNotice] = useState('');
+  async function resendVerification() {
+    if (!email.trim()) { setError('Enter your email address first.'); return; }
+    setError(''); setNotice(''); setResending(true);
+    try {
+      const { error: resendError } = await getSupabaseBrowserClient().auth.resend({ type: 'signup', email: email.trim() });
+      if (resendError) throw resendError;
+      setNotice('If this address has a pending signup, a new verification email has been sent. Check your inbox and spam folder.');
+    } catch (err) { setError(err.message || 'Unable to resend verification email.'); }
+    finally { setResending(false); }
+  }
+
   async function submit(e) {
     e.preventDefault(); setError(''); setLoading(true);
     try {
@@ -45,10 +58,12 @@ export default function PortalLogin() {
       <section className="auth-panel"><div className="auth-card">
         <div className="form-eyebrow">Student & parent portal</div><h2>Welcome back</h2><p className="auth-subtitle">Sign in to continue to your school account.</p>
         {error && <div className="auth-alert error" role="alert">{error}</div>}
+        {notice && <div className="auth-alert" role="status">{notice}</div>}
         <form onSubmit={submit}>
           <div className="field"><label htmlFor="portal-email">Email address</label><input id="portal-email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email address" required /></div>
           <div className="field"><label htmlFor="portal-password">Password</label><input id="portal-password" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required /></div>
           <button className="auth-button" type="submit" disabled={loading}>{loading ? 'Signing you in…' : 'Sign in to portal'}</button>
+          <div className="auth-links" style={{ marginTop: 12 }}><a href="/portal/forgot-password">Forgot password?</a><button type="button" onClick={resendVerification} disabled={resending}>{resending ? 'Sending…' : 'Resend verification email'}</button></div>
         </form>
         <div className="auth-divider"></div>
         <div className="auth-links"><span>New here? <a href="/portal/student-register">Student activation</a> · <a href="/portal/register">Parent activation</a></span><a href="/">Change school</a></div>
