@@ -127,7 +127,7 @@ def test_post_migration_rehearsal_allocations_supply_student_identity():
     )
     post_migration = script.split("# Seed a valid allocation", 1)[1]
     allocation_inserts = re.findall(
-        r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+        r"INSERT INTO payment_allocations\s*\(([^)]*)\)",
         post_migration,
         flags=re.IGNORECASE,
     )
