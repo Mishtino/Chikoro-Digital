@@ -8,10 +8,11 @@ from app.models.paynow import PaynowAttempt
 from app.models.results import Subject, Assessment, Mark
 from app.models.notification import Notification
 from app.models.attendance import AttendanceRecord
+from app.models.school_class import SchoolClass
 
 __all__ = [
     "School", "User", "AuditLog", "Student", "Contact", "Term", "FeeItem",
     "FeeStructure", "FeeStructureItem", "Invoice", "InvoiceLine", "Payment",
-    "PaymentAllocation", "Receipt", "PaynowAttempt", "Subject", "Assessment", "Mark", "Notification", "AttendanceRecord",
+    "PaymentAllocation", "Receipt", "PaynowAttempt", "Subject", "Assessment", "Mark", "Notification", "AttendanceRecord", "SchoolClass",
 ]
 
