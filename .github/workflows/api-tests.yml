@@ -50,6 +50,11 @@ jobs:
           cache-dependency-path: api/requirements.txt
       - name: Install API dependencies
         run: python -m pip install -r api/requirements.txt
+      - name: Rehearse inherited PostgreSQL RLS policy role semantics
+        env:
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          CHIKORO_REHEARSAL_ROLE_INHERITANCE: "yes"
+        run: python scripts/rehearse_rls_policy_role_inheritance.py
       - name: Run API tests
         env:
           ENV: test
