@@ -145,7 +145,7 @@ LEFT JOIN pg_policy policy
                pg_has_role(
                    to_regrole('authenticated')::OID,
                    target_role.role_oid,
-                   'MEMBER'
+                   'USAGE'
                ),
                FALSE
            )
