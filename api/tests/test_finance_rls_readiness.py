@@ -230,7 +230,11 @@ def test_staging_acceptance_sql_reports_per_command_policy_coverage():
     for command in ("select", "insert", "update", "delete"):
         assert f"('{command}'" in sql
     assert "policy.polcmd::text in (commands.command_code, '*')" in sql
-    assert "0::oid = any(policy.polroles)" in sql
-    assert "to_regrole('authenticated')" in sql
+    assert "unnest(policy.polroles) as target_role(role_oid)" in sql
+    assert "target_role.role_oid = 0::oid" in sql
+    assert "pg_has_role(" in sql
+    assert "'usage'" in sql
+    assert "to_regrole('authenticated')::oid" in sql
+    assert "0::oid = any(policy.polroles)" not in sql
     assert "using_expression" in sql
     assert "with_check_expression" in sql
