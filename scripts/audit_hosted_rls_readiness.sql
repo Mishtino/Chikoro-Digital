@@ -21,7 +21,7 @@ SELECT
     t.force_rls,
     COUNT(p.policyname)::integer AS policy_count,
     COALESCE(
-        array_agg(p.policyname ORDER BY p.policyname)
+        array_agg(p.policyname::text ORDER BY p.policyname)
             FILTER (WHERE p.policyname IS NOT NULL),
         ARRAY[]::text[]
     ) AS policy_names,
