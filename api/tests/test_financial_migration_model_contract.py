@@ -134,3 +134,22 @@ def test_post_migration_rehearsal_allocations_supply_student_identity():
     assert len(allocation_inserts) == 4
     for columns in allocation_inserts:
         assert "student_id" in {column.strip().lower() for column in columns.split(",")}
+
+
+def test_pre_migration_rehearsal_allocations_use_legacy_columns():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    pre_migration_cases = script.split("cases = (", 1)[1].split(
+        "for message, table, setup in cases:", 1
+    )[0]
+    allocation_inserts = re.findall(
+        r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    assert len(allocation_inserts) == 3
+    for columns in allocation_inserts:
+        assert "student_id" not in {
+            column.strip().lower() for column in columns.split(",")
+        }
