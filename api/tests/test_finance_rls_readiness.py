@@ -228,7 +228,7 @@ def test_staging_acceptance_sql_reports_per_command_policy_coverage():
     for table in ("invoices", "payments", "payment_allocations"):
         assert f"('{table}')" in sql
     for command in ("select", "insert", "update", "delete"):
-        assert f"('{command.upper()}'" in sql
+        assert f"('{command}'" in sql
     assert "policy.polcmd::text in (commands.command_code, '*')" in sql
     assert "0::oid = any(policy.polroles)" in sql
     assert "to_regrole('authenticated')" in sql
