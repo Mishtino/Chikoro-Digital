@@ -32,19 +32,19 @@ def test_hosted_rls_audit_is_read_only():
 def test_hosted_rls_audit_reports_tenant_security_controls():
     sql = AUDIT_SQL.read_text(encoding="utf-8").lower()
     for required in (
-        "relrowsecurity",
-        "relforcerowsecurity",
-        "pg_policies",
-        "policy_count",
-        "table_owner",
+        "relrowsecurity", "relforcerowsecurity", "pg_policies",
+        "policy_count", "table_owner",
     ):
         assert required in sql
 
 
 def test_hosted_rls_audit_checks_all_table_privilege_classes():
     sql = AUDIT_SQL.read_text(encoding="utf-8").lower()
-    for role in ("anon", "authenticated", "service_role"):
-        for privilege in ("select", "insert", "update", "delete"):
+    roles = ("anon", "authenticated", "service_role")
+    privileges = ("select", "insert", "update", "delete",
+                  "truncate", "references", "trigger")
+    for role in roles:
+        for privilege in privileges:
             assert (
                 f"has_table_privilege('{role}'" in sql
                 and f"'{privilege}')" in sql
