@@ -51,9 +51,16 @@ def run() -> None:
             assert visible == [(1,)], f"Inherited policy did not restrict rows: {visible}"
             db.execute("RESET ROLE")
 
-            # NOINHERIT retains membership/SET ROLE ability but removes the
-            # privileges that should make a policy targeted at parent apply.
-            db.execute(sql.SQL("ALTER ROLE {} NOINHERIT").format(sql.Identifier(member)))
+            # PostgreSQL 16+ stores INHERIT/SET options on each membership
+            # edge. ALTER ROLE ... NOINHERIT changes only the default for new
+            # memberships, so replace this edge explicitly while preserving
+            # SET ROLE membership.
+            db.execute(sql.SQL("REVOKE {} FROM {}").format(sql.Identifier(parent), sql.Identifier(member)))
+            db.execute(
+                sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE").format(
+                    sql.Identifier(parent), sql.Identifier(member)
+                )
+            )
             db.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(member)))
             usage, membership = db.execute(
                 "SELECT pg_has_role(current_user, %s, 'USAGE'), pg_has_role(current_user, %s, 'MEMBER')",
