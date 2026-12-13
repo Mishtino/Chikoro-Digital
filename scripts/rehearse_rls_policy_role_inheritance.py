@@ -6,7 +6,6 @@ back. It refuses any database target except the guarded local CI instance.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
