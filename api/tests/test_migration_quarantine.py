@@ -77,9 +77,9 @@ def test_financial_uniqueness_migration_does_not_rewrite_existing_rows():
     sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
         encoding="utf-8"
     )
-    executable = re.sub(r"--[^\\n]*", "", sql)
-    executable = re.sub(r"/\\*.*?\\*/", "", executable, flags=re.DOTALL)
+    executable = re.sub(r"--[^\n]*", "", sql)
+    executable = re.sub(r"/\*.*?\*/", "", executable, flags=re.DOTALL)
     executable = re.sub(r"'(?:''|[^'])*'", "''", executable)
-    assert re.search(r"\\b(insert|update|delete|truncate)\\b", executable, re.IGNORECASE) is None
+    assert re.search(r"\b(insert|update|delete|truncate)\b", executable, re.IGNORECASE) is None
     assert executable.strip().upper().startswith("BEGIN;")
     assert executable.strip().upper().endswith("COMMIT;")
