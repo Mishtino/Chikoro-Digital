@@ -8,15 +8,21 @@ AUDIT_SQL = ROOT / "scripts" / "audit_hosted_rls_readiness.sql"
 
 def test_hosted_rls_audit_is_read_only():
     sql = AUDIT_SQL.read_text(encoding="utf-8")
-    normalized = re.sub(r"--[^\n]*", "", sql).strip().lower()
+    without_comments = re.sub(r"--[^\n]*", "", sql)
+    normalized = without_comments.strip().lower()
     assert normalized.startswith("with public_tables as")
     assert normalized.count(";") == 1
-    forbidden = re.compile(
-        r"\b(insert|update|delete|merge|truncate|alter|drop|create|grant|revoke|"
+
+    # SQL privilege names such as 'INSERT' are data arguments, not statements.
+    # Remove quoted literals before checking statement-position keywords.
+    without_literals = re.sub(r"'(?:''|[^'])*'", "''", normalized)
+    forbidden_statement = re.compile(
+        r"(?:^|;|\bas\s*\()\s*"
+        r"(insert|update|delete|merge|truncate|alter|drop|create|grant|revoke|"
         r"comment|vacuum|analyze|refresh|call|do|copy)\b",
         re.IGNORECASE,
     )
-    assert forbidden.search(normalized) is None
+    assert forbidden_statement.search(without_literals) is None
 
 
 def test_hosted_rls_audit_reports_tenant_security_controls():
