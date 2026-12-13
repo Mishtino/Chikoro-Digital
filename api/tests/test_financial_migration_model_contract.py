@@ -144,7 +144,7 @@ def test_pre_migration_rehearsal_allocations_use_legacy_columns():
         "for message, table, setup in cases:", 1
     )[0]
     allocation_inserts = re.findall(
-        r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+        r"INSERT INTO payment_allocations\s*\(([^)]*)\\)",
         pre_migration_cases,
         flags=re.IGNORECASE,
     )
