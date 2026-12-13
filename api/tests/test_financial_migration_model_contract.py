@@ -164,14 +164,14 @@ def test_pre_migration_rehearsal_allocations_use_legacy_columns():
     assert len(statements) == 3
     for statement in statements:
         column_match = re.search(
-            r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+            r"INSERT INTO payment_allocations\${ch}*\${ch}([^)]*)\${ch}",
             statement,
             flags=re.IGNORECASE,
         )
         assert column_match is not None
         column_count = len(column_match.group(1).split(","))
         values = statement.split("VALUES", 1)[1]
-        tuples = re.findall(r"\\(([^()]*)\\)", values)
+        tuples = re.findall(r"\${ch}([^()]*)\${ch}", values)
         assert tuples, f"No VALUES tuples found: {statement}"
         for value_tuple in tuples:
             assert len(value_tuple.split(",")) == column_count, (
