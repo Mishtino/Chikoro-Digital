@@ -153,3 +153,27 @@ def test_pre_migration_rehearsal_allocations_use_legacy_columns():
         assert "student_id" not in {
             column.strip().lower() for column in columns.split(",")
         }
+
+    # The historical duplicate-allocation fixture must supply exactly one
+    # value per legacy column; dropping student_id must not leave a stale value.
+    statements = re.findall(
+        r'"(INSERT INTO payment_allocations[^"]+)"',
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    assert len(statements) == 3
+    for statement in statements:
+        column_match = re.search(
+            r"INSERT INTO payment_allocations\\s*\\(([^)]*)\\)",
+            statement,
+            flags=re.IGNORECASE,
+        )
+        assert column_match is not None
+        column_count = len(column_match.group(1).split(","))
+        values = statement.split("VALUES", 1)[1]
+        tuples = re.findall(r"\\(([^()]*)\\)", values)
+        assert tuples, f"No VALUES tuples found: {statement}"
+        for value_tuple in tuples:
+            assert len(value_tuple.split(",")) == column_count, (
+                f"Expected {column_count} values, got {value_tuple}"
+            )
