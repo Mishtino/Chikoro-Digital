@@ -194,5 +194,8 @@ def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
         "id", "school_id", "payment_id", "invoice_id", "amount", "student_id"
     )
     tuples = re.findall(r"\(([^()]*)\)", values)
-    assert tuples == ["20,2,2,3,20,3", "90,1,1,2,5,1"]
+    # Only seed rows that satisfy the migrated composite school/student FKs.
+    # A deliberately cross-student allocation cannot be inserted after migration.
+    assert tuples == ["20,2,2,3,20,3"]
     assert all(len(value.split(",")) == 6 for value in tuples)
+    assert len(tuples) == 1
