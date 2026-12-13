@@ -3,6 +3,7 @@
 Static contract tests only; disposable PostgreSQL rehearsal remains authoritative.
 """
 from pathlib import Path
+import re
 
 from sqlalchemy import ForeignKeyConstraint, UniqueConstraint
 
@@ -117,3 +118,84 @@ def test_migration_backfills_student_identity_and_fails_closed():
     )
     for comparison in unsafe_comparisons:
         assert comparison not in sql
+
+
+
+def test_post_migration_rehearsal_allocations_supply_student_identity():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    post_migration = script.split("# Seed a valid allocation", 1)[1]
+    allocation_inserts = re.findall(
+        r"INSERT INTO payment_allocations\s*\(([^)]*)\)",
+        post_migration,
+        flags=re.IGNORECASE,
+    )
+    assert len(allocation_inserts) == 4
+    for columns in allocation_inserts:
+        assert "student_id" in {column.strip().lower() for column in columns.split(",")}
+
+
+def test_pre_migration_rehearsal_allocations_use_legacy_columns():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    pre_migration_cases = script.split("cases = (", 1)[1].split(
+        "for message, table, setup in cases:", 1
+    )[0]
+    allocation_inserts = re.findall(
+        r"INSERT INTO payment_allocations\s*\(([^)]*)\)",
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    assert len(allocation_inserts) == 3
+    for columns in allocation_inserts:
+        assert "student_id" not in {
+            column.strip().lower() for column in columns.split(",")
+        }
+
+    # The historical duplicate-allocation fixture must supply exactly one
+    # value per legacy column; dropping student_id must not leave a stale value.
+    statements = re.findall(
+        r'"(INSERT INTO payment_allocations[^"]+)"',
+        pre_migration_cases,
+        flags=re.IGNORECASE,
+    )
+    assert len(statements) == 3
+    for statement in statements:
+        column_match = re.search(
+            r"INSERT INTO payment_allocations\s*\(([^)]*)\)",
+            statement,
+            flags=re.IGNORECASE,
+        )
+        assert column_match is not None
+        column_count = len(column_match.group(1).split(","))
+        values = statement.split("VALUES", 1)[1]
+        tuples = re.findall(r"\(([^()]*)\)", values)
+        assert tuples, f"No VALUES tuples found: {statement}"
+        for value_tuple in tuples:
+            assert len(value_tuple.split(",")) == column_count, (
+                f"Expected {column_count} values, got {value_tuple}"
+            )
+
+
+def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
+    script = (ROOT / "scripts" / "rehearse_finance_api_rls.py").read_text(
+        encoding="utf-8"
+    )
+    inserts = re.findall(
+        r"INSERT INTO public\.payment_allocations\s*\(([^)]*)\)\s*VALUES\s*([^\"]+)",
+        script,
+        flags=re.IGNORECASE,
+    )
+    assert len(inserts) == 1
+    columns, values = inserts[0]
+    assert tuple(column.strip().lower() for column in columns.split(",")) == (
+        "id", "school_id", "payment_id", "invoice_id", "amount", "student_id"
+    )
+    tuples = re.findall(r"\(([^()]*)\)", values)
+    # Only seed rows that satisfy the migrated composite school/student FKs.
+    # A deliberately cross-student allocation cannot be inserted after migration.
+    assert tuples == ["20,2,2,3,20,3"]
+    assert all(len(value.split(",")) == 6 for value in tuples)
+    assert len(tuples) == 1
