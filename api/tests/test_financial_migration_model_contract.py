@@ -215,3 +215,32 @@ def test_finance_write_rehearsal_grants_insert_for_allocation_student_identity()
     assert granted_columns == {
         "school_id", "student_id", "payment_id", "invoice_id", "amount"
     }
+
+
+
+def test_finance_api_rehearsal_uses_non_bypass_role_and_narrow_table_grants():
+    rehearsal = (ROOT / "scripts" / "rehearse_finance_api_rls.py").read_text(
+        encoding="utf-8"
+    )
+    write_policies = (ROOT / "scripts" / "staging_finance_write_policies.py").read_text(
+        encoding="utf-8"
+    )
+
+    # The API rehearsal must exercise PostgreSQL as an ordinary restricted role,
+    # not as a superuser, owner, or role that can bypass row-level security.
+    assert (
+        "CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS "
+        "NOCREATEDB NOCREATEROLE NOINHERIT"
+    ) in rehearsal
+    assert "SET LOCAL ROLE {role}" in rehearsal
+
+    # Financial write permissions are intentionally column-scoped. A table-level
+    # grant would silently broaden the rehearsal's security contract.
+    normalized = " ".join(write_policies.lower().split())
+    for table in ("payments", "payment_allocations", "receipts", "audit_logs"):
+        assert not re.search(
+            rf"grant (?:insert|update|delete|all) on public\\.{table}\\b",
+            normalized,
+        ), f"Unexpected table-wide write grant on {table}"
+
+    assert "grant insert (school_id,student_id,payment_id,invoice_id,amount)" in normalized
