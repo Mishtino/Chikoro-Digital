@@ -199,3 +199,18 @@ def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
     assert tuples == ["20,2,2,3,20,3"]
     assert all(len(value.split(",")) == 6 for value in tuples)
     assert len(tuples) == 1
+
+
+def test_finance_write_rehearsal_grants_insert_for_allocation_student_identity():
+    script = (ROOT / "scripts" / "staging_finance_write_policies.py").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(
+        r"'payment_allocations':\\s*\\(\\\"([^\\\"]+)\\\"",
+        script,
+    )
+    assert match is not None
+    granted_columns = {column.strip().lower() for column in match.group(1).split(",")}
+    assert granted_columns == {
+        "school_id", "student_id", "payment_id", "invoice_id", "amount"
+    }
