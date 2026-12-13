@@ -57,3 +57,29 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+def test_financial_uniqueness_preflight_runs_before_constraint_ddl():
+    sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
+        encoding="utf-8"
+    ).lower()
+    preflight = sql.index("if exists (")
+    first_constraint = sql.index("add constraint uq_invoice_student_term_per_school")
+    assert preflight < first_constraint
+    assert "duplicate learner/term invoices exist" in sql
+    assert "duplicate payment references exist" in sql
+    assert "duplicate payment/invoice allocation pairs exist" in sql
+    assert "cross-school or cross-student payment allocations exist" in sql
+
+
+def test_financial_uniqueness_migration_does_not_rewrite_existing_rows():
+    import re
+
+    sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
+        encoding="utf-8"
+    )
+    executable = re.sub(r"--[^\\n]*", "", sql)
+    executable = re.sub(r"/\\*.*?\\*/", "", executable, flags=re.DOTALL)
+    executable = re.sub(r"'(?:''|[^'])*'", "''", executable)
+    assert re.search(r"\\b(insert|update|delete|truncate)\\b", executable, re.IGNORECASE) is None
+    assert executable.strip().upper().startswith("BEGIN;")
+    assert executable.strip().upper().endswith("COMMIT;")
