@@ -184,7 +184,7 @@ def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
         encoding="utf-8"
     )
     inserts = re.findall(
-        r"INSERT INTO public\\.payment_allocations\\s*\\(([^)]*)\\)\\s*VALUES\\s*([^\"]+)",
+        r"INSERT INTO public\.payment_allocations\s*\(([^)]*)\)\s*VALUES\s*([^\"]+)",
         script,
         flags=re.IGNORECASE,
     )
@@ -193,6 +193,6 @@ def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
     assert tuple(column.strip().lower() for column in columns.split(",")) == (
         "id", "school_id", "payment_id", "invoice_id", "amount", "student_id"
     )
-    tuples = re.findall(r"\\(([^()]*)\\)", values)
+    tuples = re.findall(r"\(([^()]*)\)", values)
     assert tuples == ["20,2,2,3,20,3", "90,1,1,2,5,1"]
     assert all(len(value.split(",")) == 6 for value in tuples)
