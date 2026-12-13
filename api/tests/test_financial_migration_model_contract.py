@@ -177,3 +177,22 @@ def test_pre_migration_rehearsal_allocations_use_legacy_columns():
             assert len(value_tuple.split(",")) == column_count, (
                 f"Expected {column_count} values, got {value_tuple}"
             )
+
+
+def test_finance_api_rls_rehearsal_uses_explicit_migrated_allocation_columns():
+    script = (ROOT / "scripts" / "rehearse_finance_api_rls.py").read_text(
+        encoding="utf-8"
+    )
+    inserts = re.findall(
+        r"INSERT INTO public\\.payment_allocations\\s*\\(([^)]*)\\)\\s*VALUES\\s*([^\"]+)",
+        script,
+        flags=re.IGNORECASE,
+    )
+    assert len(inserts) == 1
+    columns, values = inserts[0]
+    assert tuple(column.strip().lower() for column in columns.split(",")) == (
+        "id", "school_id", "payment_id", "invoice_id", "amount", "student_id"
+    )
+    tuples = re.findall(r"\\(([^()]*)\\)", values)
+    assert tuples == ["20,2,2,3,20,3", "90,1,1,2,5,1"]
+    assert all(len(value.split(",")) == 6 for value in tuples)
