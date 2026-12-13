@@ -239,8 +239,9 @@ def test_finance_api_rehearsal_uses_non_bypass_role_and_narrow_table_grants():
     normalized = " ".join(write_policies.lower().split())
     for table in ("payments", "payment_allocations", "receipts", "audit_logs"):
         assert not re.search(
-            rf"grant (?:insert|update|delete|all) on public\\.{table}\\b",
+            rf"grant (?:insert|update|delete|all) on public\.{table}\b",
             normalized,
         ), f"Unexpected table-wide write grant on {table}"
 
-    assert "grant insert (school_id,student_id,payment_id,invoice_id,amount)" in normalized
+    assert "'payment_allocations': (" in normalized
+    assert '"school_id,student_id,payment_id,invoice_id,amount"' in normalized
