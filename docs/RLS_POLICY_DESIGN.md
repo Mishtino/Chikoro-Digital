@@ -145,3 +145,28 @@ Proposed tables `attendance_sessions`, `attendance_records`, `timetable_entries`
 Composite foreign keys are proposed to bind attendance records to their session and student in the same school, bind attendance actors to the school, bind timetable entries to school-owned terms/subjects/teachers/creators, and bind class assignments to school-owned teachers/assigning actors. The supporting composite unique constraints on users, students, terms and subjects are also proposed only.
 
 Teacher authorization is now class-assignment-aware in the API: a teacher sees only assigned-class learners and attendance registers, can enter marks only for assigned classes, and sees timetable periods for assigned classes or periods assigned directly to them. These checks are defense in depth and do not replace the future database policy layer. Staging must test both API tenant context and direct browser-role denial before release.
+
+
+## Live staging readiness snapshot — 6 December 2026
+
+This is a read-only update to the staging proposal; it does not authorize or apply database changes.
+
+- **Staging project:** `ysshhqbemywakuahhazb`, PostgreSQL 17.12, status `ACTIVE_HEALTHY`.
+- **Staging migration ledger:** five recorded migrations, latest `20261118061827`. No proposed financial or tenant-context migration is recorded as applied.
+- **Staging advisor:** security check completed with 19 informational `rls_enabled_no_policy` findings. The current advisor result contains no warning-level security findings. The 19 tables remain deny-by-default for roles without table privileges; this finding is not evidence of direct browser access.
+- **Performance advisor:** 33 unindexed foreign-key findings and five unused-index candidates were returned. Treat these as review items, not permission to add/drop indexes without query-plan and workload evidence.
+- **Production project:** `xivzduvqpuqbecskxaoj` is `INACTIVE`. Production migration state and recovery readiness cannot be verified while it is paused.
+- **Render:** service `srv-dbifhi49v7es739svs7g` is configured for automatic deploys from `main`; the latest live deployment remains commit `18ee44a066d2f49371d5a16f6b9e75e6c4a0db02` (5 November 2026). The service's database identity and live health endpoint still require a separately verified runtime check.
+- **Vercel:** the latest feature-branch preview for tenant-context commit `d3298ff8d4213976d8a8a6d0136491c61132e58d` is `READY`. The latest recorded production-target deployment remains on `main` commit `084601ad69edd1d262f39ad2fa0a589a886fb455`. A ready preview is not a production release.
+
+### Updated release gates
+
+- [ ] Reconcile the 19 no-policy findings against direct grants for `anon`, `authenticated`, and any future runtime role; preserve deny-by-default behavior.
+- [ ] Verify the complete staging schema and migration ledger before rehearsing the proposed financial migration against a representative populated clone.
+- [ ] Verify the candidate API role has `BYPASSRLS = false`, no elevated memberships, no schema ownership/CREATE, and only the reviewed grants.
+- [ ] Execute positive and negative tenant tests under that restricted role, including cross-school reads/writes and connection-pool reuse.
+- [ ] Re-run Supabase security/performance checks after any approved staging DDL and review all findings.
+- [ ] Verify Render's live health endpoint, deployed SHA, database identity, and rollback configuration.
+- [ ] Recover/verify production Supabase before considering a coordinated production release.
+
+**Decision:** Production remains on HOLD. No hosted migration, role/grant change, production data change, Render deployment, or Vercel production deployment was performed as part of this audit.
