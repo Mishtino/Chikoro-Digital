@@ -106,3 +106,38 @@ SELECT
     ) AS runtime_role_gate_pass
 FROM (SELECT 1) AS seed
 LEFT JOIN pg_roles api_role ON api_role.rolname = 'chikoro_api';
+
+-- 4) Explicit command-coverage matrix for the authenticated database role.
+--    ALL policies count toward each command. PUBLIC-targeted policies also
+--    apply. This is a coverage diagnostic only: inspect USING/WITH CHECK above
+--    and prove school isolation with two-school tests before accepting it.
+WITH required(table_name) AS (
+    VALUES ('invoices'), ('payments'), ('payment_allocations')
+),
+commands(command_name, command_code) AS (
+    VALUES
+        ('SELECT', 'r'),
+        ('INSERT', 'a'),
+        ('UPDATE', 'w'),
+        ('DELETE', 'd')
+)
+SELECT
+    required.table_name,
+    commands.command_name,
+    COUNT(policy.oid)::INTEGER AS applicable_policy_count,
+    COUNT(policy.oid) > 0 AS has_applicable_policy
+FROM required
+CROSS JOIN commands
+LEFT JOIN pg_class relation
+    ON relation.relname = required.table_name
+   AND relation.relnamespace = 'public'::regnamespace
+   AND relation.relkind IN ('r', 'p')
+LEFT JOIN pg_policy policy
+    ON policy.polrelid = relation.oid
+   AND policy.polcmd::TEXT IN (commands.command_code, '*')
+   AND (
+       0::OID = ANY(policy.polroles)
+       OR COALESCE(to_regrole('authenticated')::OID, 0::OID) = ANY(policy.polroles)
+   )
+GROUP BY required.table_name, commands.command_name
+ORDER BY required.table_name, commands.command_name;

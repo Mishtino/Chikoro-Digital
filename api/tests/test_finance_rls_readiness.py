@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.finance_rls_readiness import (
     FINANCIAL_TABLES,
     REQUIRED_RUNTIME_ROLE,
@@ -218,3 +220,17 @@ def test_audit_fails_closed_when_runtime_role_privilege_metadata_is_null():
     assert report["ready"] is False
     assert any("unverifiable privilege metadata: member_of_bypassrls_role" in item
                for item in report["blocking_findings"])
+
+
+def test_staging_acceptance_sql_reports_per_command_policy_coverage():
+    sql_path = Path(__file__).resolve().parents[2] / "scripts" / "finance_rls_staging_acceptance.sql"
+    sql = sql_path.read_text(encoding="utf-8").lower()
+    for table in ("invoices", "payments", "payment_allocations"):
+        assert f"('{table}')" in sql
+    for command in ("select", "insert", "update", "delete"):
+        assert f"('{command.upper()}'" in sql
+    assert "policy.polcmd::text in (commands.command_code, '*')" in sql
+    assert "0::oid = any(policy.polroles)" in sql
+    assert "to_regrole('authenticated')" in sql
+    assert "using_expression" in sql
+    assert "with_check_expression" in sql
