@@ -30,7 +30,7 @@ def install_finance_write_policies(connection, role):
             AND length(trim(method))>0 AND lower(trim(method))<>'paynow'
             AND (reference IS NULL OR lower(reference) NOT LIKE 'paynow:%')
             AND NOT voided AND voided_at IS NULL AND void_reason IS NULL"""),
-        'payment_allocations': ("school_id,payment_id,invoice_id,amount",
+        'payment_allocations': ("school_id,student_id,payment_id,invoice_id,amount",
             base + f""" AND amount>0 AND EXISTS (
             SELECT 1 FROM public.payments p JOIN public.invoices i ON i.id=payment_allocations.invoice_id
             WHERE p.id=payment_allocations.payment_id
