@@ -72,3 +72,30 @@ def test_read_only_scanner_rejects_second_write_statement():
 def test_read_only_scanner_ignores_quoted_text():
     sql = "SELECT 'DELETE FROM public.students' AS harmless_text;"
     assert WRITE_OR_DDL.search(executable_sql(sql)) is None
+
+
+SEQUENCE_AUDIT_SQL = ROOT / "scripts" / "audit_hosted_sequence_privileges.sql"
+
+
+def test_hosted_sequence_audit_is_read_only():
+    sql = SEQUENCE_AUDIT_SQL.read_text(encoding="utf-8")
+    normalized = executable_sql(sql).strip().lower()
+    assert normalized.startswith("with public_sequences as")
+    assert normalized.count(";") == 1
+    assert WRITE_OR_DDL.search(normalized) is None
+
+
+def test_hosted_sequence_audit_checks_all_sequence_privileges():
+    sql = SEQUENCE_AUDIT_SQL.read_text(encoding="utf-8").lower()
+    for role in ("anon", "authenticated", "service_role"):
+        for privilege in ("usage", "select", "update"):
+            assert (
+                f"has_sequence_privilege('{role}'" in sql
+                and f"'{privilege}')" in sql
+            ), f"missing {privilege} sequence privilege audit for {role}"
+
+
+def test_hosted_sequence_audit_is_scoped_to_public_sequences():
+    sql = SEQUENCE_AUDIT_SQL.read_text(encoding="utf-8").lower()
+    assert "n.nspname = 'public'" in sql
+    assert "c.relkind = 's'" in sql
