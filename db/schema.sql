@@ -213,3 +213,25 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Paynow attempts are part of the canonical financial baseline. Keeping this
+-- table in the baseline prevents staging from omitting a model used by the API.
+CREATE TABLE IF NOT EXISTS paynow_attempts (
+    id SERIAL PRIMARY KEY,
+    school_id INTEGER NOT NULL REFERENCES schools(id),
+    student_id INTEGER REFERENCES students(id),
+    invoice_id INTEGER REFERENCES invoices(id),
+    reference VARCHAR(120),
+    amount NUMERIC(12,2) NOT NULL,
+    currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+    status VARCHAR(20) NOT NULL DEFAULT 'created',
+    poll_url TEXT,
+    paynow_reference VARCHAR(120),
+    browser_url TEXT,
+    hash_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_paynow_attempts_school_id ON paynow_attempts(school_id);
+CREATE INDEX IF NOT EXISTS ix_paynow_attempts_student_id ON paynow_attempts(student_id);
+CREATE INDEX IF NOT EXISTS ix_paynow_attempts_invoice_id ON paynow_attempts(invoice_id);
+CREATE INDEX IF NOT EXISTS ix_paynow_attempts_reference ON paynow_attempts(reference);

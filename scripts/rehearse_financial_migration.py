@@ -37,6 +37,28 @@ def run():
             raise RuntimeError("Refusing rehearsal: public schema is not empty")
 
         db.execute(SCHEMA.read_text(encoding="utf-8"))
+
+        # The staging baseline is generated from db/schema.sql. Assert that
+        # every PaynowAttempt ORM column exists before financial DDL proceeds;
+        # this catches a baseline that is missing a production financial table.
+        expected_paynow_columns = {
+            "id", "school_id", "student_id", "invoice_id", "reference",
+            "amount", "currency", "status", "poll_url", "paynow_reference",
+            "browser_url", "hash_verified", "created_at", "updated_at",
+        }
+        actual_paynow_columns = {
+            row[0] for row in db.execute(
+                """SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        missing_paynow_columns = expected_paynow_columns - actual_paynow_columns
+        if missing_paynow_columns:
+            raise AssertionError(
+                "Canonical baseline is missing paynow_attempts columns: "
+                + ", ".join(sorted(missing_paynow_columns))
+            )
+
         db.execute("""INSERT INTO schools (id, code, name) VALUES
                       (1, 'S1', 'School One'), (2, 'S2', 'School Two');
                       INSERT INTO students (id, school_id, student_number, first_name, last_name)
@@ -64,7 +86,7 @@ def run():
             # Compare every column, not just row counts: failed DDL must not
             # silently repair, delete or rewrite the conflicting evidence.
             return tuple(db.execute(f"SELECT * FROM public.{table} ORDER BY id").fetchall()
-                for table in ('invoices', 'payments', 'payment_allocations'))
+                for table in ("invoices", "payments", "payment_allocations"))
 
         def expect_preflight_failure(message):
             before = financial_snapshot()
@@ -145,7 +167,7 @@ def run():
                       VALUES (20, 2, 3, 5, 'PAY-1'), (21, 1, 1, 5, NULL),
                              (22, 1, 1, 5, NULL)""")
 
-    print("PASS: isolated PostgreSQL financial-migration rehearsal and negative checks")
+    print("PASS: isolated PostgreSQL financial-migration rehearsal and baseline Paynow schema check")
 
 
 if __name__ == "__main__":
