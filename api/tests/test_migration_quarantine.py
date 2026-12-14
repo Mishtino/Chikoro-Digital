@@ -69,6 +69,10 @@ def test_same_student_allocation_guard_is_staging_only_and_forward_only():
     assert "begin;" in sql
     assert sql.rstrip().endswith("commit;")
     assert "is distinct from" in sql
+    assert "left join public.payments p on p.id = pa.payment_id" in sql
+    assert "left join public.invoices i on i.id = pa.invoice_id" in sql
+    assert "where p.id is null" in sql
+    assert "or i.id is null" in sql
     assert "set student_id = p.student_id" in sql
     assert "alter column student_id set not null" in sql
     assert "unique (school_id, student_id, id)" in sql
