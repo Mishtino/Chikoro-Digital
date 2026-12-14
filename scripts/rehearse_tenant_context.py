@@ -100,6 +100,20 @@ def run():
                 assert visible(session) == [], "Closed Session retained tenant context"
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
 
+                # Rebind a different verified school identity on the same
+                # Session object after close; the pooled backend must not
+                # retain the first identity or reject the new one.
+                session.rollback()
+                session.bind_tenant_context(second)
+                assert visible(session) == [2], "Reused Session retained the previous tenant"
+                session.commit()
+                session.close()
+                assert visible(session) == [], "Second identity survived Session close"
+                session.rollback()
+                session.bind_tenant_context(first)
+                assert visible(session) == [1], "Reused Session failed to bind a fresh tenant"
+                assert session.scalar(text("SELECT pg_backend_pid()")) == pid
+
             with TenantContextSession(engine) as session:
                 session.bind_tenant_context(second)
                 assert visible(session) == [2]
