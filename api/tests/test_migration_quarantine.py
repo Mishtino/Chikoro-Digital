@@ -8,6 +8,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
 PROPOSED = ROOT / "supabase" / "proposed_migrations"
+RECONCILIATION_DOC = ROOT / "docs" / "SUPABASE_MIGRATION_RECONCILIATION.md"
+STAGING_LEDGER = {
+    "20261118061807": "staging_baseline_schema_from_repo",
+    "20261118061814": "create_profiles_identity_foundation",
+    "20261118061818": "lock_down_public_data_api",
+    "20261118061823": "add_verified_guardian_link_foundation",
+    "20261118061827": "add_guardian_activation_fields",
+}
 
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
@@ -24,6 +32,18 @@ STAGING_PROPOSALS = {
     "20261105_add_profiles_platform_role_allowlist.sql",
     "20261105_add_timetable_entries.sql",
 }
+
+
+def test_entire_staging_ledger_is_documented_and_quarantined_from_canonical_chain():
+    canonical_versions = {p.name.split("_", 1)[0] for p in CANONICAL.glob("*.sql")}
+    reconciliation = RECONCILIATION_DOC.read_text(encoding="utf-8").lower()
+
+    for version, name in STAGING_LEDGER.items():
+        assert version not in canonical_versions, version
+        assert version in reconciliation, version
+        assert name in reconciliation, name
+
+    assert "do not manually insert migration-history rows" in reconciliation
 
 
 def test_canonical_migration_chain_has_only_reconciled_live_history():
