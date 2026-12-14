@@ -84,6 +84,16 @@ def test_same_student_allocation_guard_is_staging_only_and_forward_only():
     assert "delete from" not in sql
     assert "truncate " not in sql
 
+def test_same_student_rehearsal_positive_fixture_uses_new_unique_pair():
+    script = (
+        ROOT / "scripts" / "rehearse_same_student_allocation_guard.py"
+    ).read_text(encoding="utf-8")
+
+    assert "VALUES (4, 1, 1, 1, 'INV-4')" in script
+    assert "VALUES (3, 1, 1, 15, 'PAY-3')" in script
+    assert "VALUES (20, 1, 3, 4, 5, 1)" in script
+
+
 def test_same_student_postgres_rehearsal_targets_only_disposable_loopback():
     script = (
         ROOT / "scripts" / "rehearse_same_student_allocation_guard.py"
