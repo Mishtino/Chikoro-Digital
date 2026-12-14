@@ -13,10 +13,8 @@ BEGIN;
 DO $$
 BEGIN
     IF EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'payment_allocations'
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'payment_allocations'
           AND column_name = 'student_id'
     ) THEN
         RAISE EXCEPTION
@@ -24,11 +22,9 @@ BEGIN
     END IF;
 
     IF EXISTS (
-        SELECT 1
-        FROM pg_constraint
+        SELECT 1 FROM pg_constraint
         WHERE conname IN (
-            'uq_payment_school_student_id',
-            'uq_invoice_school_student_id',
+            'uq_payment_school_student_id', 'uq_invoice_school_student_id',
             'fk_payment_allocation_payment_school_student',
             'fk_payment_allocation_invoice_school_student'
         )
@@ -37,17 +33,21 @@ BEGIN
             'same-student financial constraints already exist; inspect schema before applying proposal';
     END IF;
 
+    -- LEFT JOIN is essential: an orphaned payment/invoice must fail closed.
+    -- INNER JOIN silently drops those allocation rows from the preflight.
     IF EXISTS (
         SELECT 1
         FROM public.payment_allocations pa
-        JOIN public.payments p ON p.id = pa.payment_id
-        JOIN public.invoices i ON i.id = pa.invoice_id
-        WHERE pa.school_id IS DISTINCT FROM p.school_id
+        LEFT JOIN public.payments p ON p.id = pa.payment_id
+        LEFT JOIN public.invoices i ON i.id = pa.invoice_id
+        WHERE p.id IS NULL
+           OR i.id IS NULL
+           OR pa.school_id IS DISTINCT FROM p.school_id
            OR pa.school_id IS DISTINCT FROM i.school_id
            OR p.student_id IS DISTINCT FROM i.student_id
     ) THEN
         RAISE EXCEPTION
-            'Cross-school or cross-student allocations exist; resolve before applying proposal';
+            'Cross-school, cross-student, or orphaned payment allocations exist; resolve before applying proposal';
     END IF;
 END
 $$;
