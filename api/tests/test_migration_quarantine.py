@@ -9,8 +9,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
 PROPOSED = ROOT / "supabase" / "proposed_migrations"
 RECONCILIATION_DOC = ROOT / "docs" / "SUPABASE_MIGRATION_RECONCILIATION.md"
-STAGING_BASELINE_VERSION = "20261118061807"
-STAGING_BASELINE_NAME = "staging_baseline_schema_from_repo"
+STAGING_LEDGER = {
+    "20261118061807": "staging_baseline_schema_from_repo",
+    "20261118061814": "create_profiles_identity_foundation",
+    "20261118061818": "lock_down_public_data_api",
+    "20261118061823": "add_verified_guardian_link_foundation",
+    "20261118061827": "add_guardian_activation_fields",
+}
 
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
@@ -29,13 +34,15 @@ STAGING_PROPOSALS = {
 }
 
 
-def test_staging_baseline_is_documented_but_not_promoted_to_canonical_chain():
+def test_entire_staging_ledger_is_documented_and_quarantined_from_canonical_chain():
     canonical_versions = {p.name.split("_", 1)[0] for p in CANONICAL.glob("*.sql")}
-    assert STAGING_BASELINE_VERSION not in canonical_versions
-
     reconciliation = RECONCILIATION_DOC.read_text(encoding="utf-8").lower()
-    assert STAGING_BASELINE_VERSION in reconciliation
-    assert STAGING_BASELINE_NAME in reconciliation
+
+    for version, name in STAGING_LEDGER.items():
+        assert version not in canonical_versions, version
+        assert version in reconciliation, version
+        assert name in reconciliation, name
+
     assert "do not manually insert migration-history rows" in reconciliation
 
 
