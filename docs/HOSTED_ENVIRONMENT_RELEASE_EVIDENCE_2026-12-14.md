@@ -81,3 +81,35 @@ Before production:
 ## Safety boundary
 
 This document records read-only observations. No migrations, SQL writes, role/grant changes, Auth settings, secrets, production data, Render configuration, or deployments were changed while collecting this evidence. Production remains on HOLD.
+
+
+## Direct PostgreSQL catalog snapshot — 14 December 2026
+
+A separate read-only catalog query was run against each confirmed project. It grouped every ordinary table in `public` with `relrowsecurity`, `relforcerowsecurity`, and the number of matching `pg_policies` entries.
+
+### Results
+
+- Staging returned **20 public ordinary tables**.
+- Production returned **21 public ordinary tables**.
+- Every returned table had RLS enabled.
+- Every returned table had FORCE RLS disabled.
+- `public.profiles` had one policy in each environment.
+- Every other returned table had zero policies.
+
+The table-set comparison found a material staging schema gap: **`public.paynow_attempts` exists in production but was not returned in the staging public-table catalog**. The staging migration ledger also has only the four shared identity/security migrations plus its staging baseline; production has the four shared migrations and no baseline entry.
+
+This is a verified catalog difference, not merely a ledger-count difference. Before staging can serve as a financial migration rehearsal target, the team must determine whether the missing staging table is intentionally excluded, omitted from the baseline, or absent because a proposed migration has not been applied. Inspect the canonical migration and model history, then reconcile the staging schema using an approved, additive staging-only plan. Do not copy production data or assume that creating the table alone completes the rehearsal.
+
+### Policy and authorization interpretation
+
+The one-policy result is consistent with the design documents' warning that a non-BYPASSRLS runtime cannot yet serve the complete application. The current RLS-enabled/no-policy tables are default-deny for roles subject to RLS, but the Render service configuration still points at the existing application deployment and must not be presumed to use a no-bypass identity. The live Render environment-variable values were not read or exposed as part of this audit.
+
+### Immediate staging blockers
+
+1. Reconcile the missing `paynow_attempts` table against repository migrations and model definitions.
+2. Explain the staging-only baseline and prove schema equivalence for the remaining 20 tables.
+3. Design and test the route-specific policy set; do not add a blanket allow policy.
+4. Create/validate a restricted candidate runtime identity only after the access matrix and separate staging authorization are complete.
+5. Re-run the catalog snapshot and full API/negative-tenant tests after an approved staging rehearsal.
+
+No DDL, data changes, role changes, grants, Auth settings, or deployment changes were performed for this catalog comparison.
