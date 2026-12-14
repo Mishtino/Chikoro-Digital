@@ -120,7 +120,7 @@ def run() -> None:
                VALUES (1, 1, 'A', 'A', 'A'), (2, 1, 'B', 'B', 'B'),
                       (3, 2, 'C', 'C', 'C');
                INSERT INTO terms (id, school_id, name, academic_year)
-               VALUES (1, 1, 'Term 1', '2026');
+               VALUES (1, 1, 'Term 1', '2026'), (2, 1, 'Term 2', '2026');
                INSERT INTO invoices
                    (id, school_id, student_id, term_id, invoice_number)
                VALUES (1, 1, 1, 1, 'INV-1'), (2, 1, 2, 1, 'INV-2'),
@@ -269,7 +269,7 @@ def run() -> None:
         db.execute(
             """INSERT INTO invoices
                (id, school_id, student_id, term_id, invoice_number)
-               VALUES (4, 1, 1, 1, 'INV-4')"""
+               VALUES (4, 1, 1, 2, 'INV-4')"""
         )
         db.execute(
             """INSERT INTO payments (id, school_id, student_id, amount, reference)
