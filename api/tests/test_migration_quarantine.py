@@ -98,5 +98,7 @@ def test_same_student_postgres_rehearsal_targets_only_disposable_loopback():
     assert "payment_allocations_payment_id_fkey" in script
     assert "payment_allocations_invoice_id_fkey" in script
     assert "financial_snapshot(db)" in script
+    assert "failed preflight left payment_allocations.student_id behind" in script
+    assert "information_schema.columns" in script
     assert "fk_payment_allocation_payment_school_student" in script
     assert "fk_payment_allocation_invoice_school_student" in script
