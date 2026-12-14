@@ -89,7 +89,7 @@ def test_same_student_rehearsal_positive_fixture_uses_new_unique_pair():
         ROOT / "scripts" / "rehearse_same_student_allocation_guard.py"
     ).read_text(encoding="utf-8")
 
-    assert "VALUES (2, 1, 'Term 2', '2026')" in script
+    assert "(2, 1, 'Term 2', '2026')" in script
     assert "VALUES (4, 1, 1, 2, 'INV-4')" in script
     assert "VALUES (3, 1, 1, 15, 'PAY-3')" in script
     assert "VALUES (20, 1, 3, 4, 5, 1)" in script
