@@ -8,6 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
 PROPOSED = ROOT / "supabase" / "proposed_migrations"
+RECONCILIATION_DOC = ROOT / "docs" / "SUPABASE_MIGRATION_RECONCILIATION.md"
+STAGING_BASELINE_VERSION = "20261118061807"
+STAGING_BASELINE_NAME = "staging_baseline_schema_from_repo"
 
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
@@ -24,6 +27,16 @@ STAGING_PROPOSALS = {
     "20261105_add_profiles_platform_role_allowlist.sql",
     "20261105_add_timetable_entries.sql",
 }
+
+
+def test_staging_baseline_is_documented_but_not_promoted_to_canonical_chain():
+    canonical_versions = {p.name.split("_", 1)[0] for p in CANONICAL.glob("*.sql")}
+    assert STAGING_BASELINE_VERSION not in canonical_versions
+
+    reconciliation = RECONCILIATION_DOC.read_text(encoding="utf-8").lower()
+    assert STAGING_BASELINE_VERSION in reconciliation
+    assert STAGING_BASELINE_NAME in reconciliation
+    assert "do not manually insert migration-history rows" in reconciliation
 
 
 def test_canonical_migration_chain_has_only_reconciled_live_history():
