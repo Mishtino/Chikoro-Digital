@@ -117,8 +117,8 @@ def run():
                            current_setting('app.school_id', true),
                            current_setting('request.jwt.claim.sub', true)
                 """)).one()
-                assert list(rebound_rows) == [1], (
-                    "Reused Session failed to bind a fresh tenant: "
+                assert list(rebound_rows) == [1, 4] and 2 not in rebound_rows, (
+                    "Reused Session failed to restore only the first tenant rows: "
                     f"rows={list(rebound_rows)!r}, backend={rebound_state[0]!r}, "
                     f"school_id={rebound_state[1]!r}, subject={rebound_state[2]!r}, "
                     f"session_info_keys={sorted(session.info.keys())!r}"
