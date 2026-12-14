@@ -154,6 +154,17 @@ def run() -> None:
             "ALTER TABLE payment_allocations "
             "DROP CONSTRAINT fk_payment_allocation_invoice_school"
         )
+        # The original schema also has single-column FKs. Drop those too,
+        # otherwise PostgreSQL correctly rejects the orphan fixture before
+        # the proposal's own preflight can be exercised.
+        db.execute(
+            "ALTER TABLE payment_allocations "
+            "DROP CONSTRAINT payment_allocations_payment_id_fkey"
+        )
+        db.execute(
+            "ALTER TABLE payment_allocations "
+            "DROP CONSTRAINT payment_allocations_invoice_id_fkey"
+        )
         db.execute(
             """INSERT INTO payment_allocations
                (id, school_id, payment_id, invoice_id, amount)
@@ -186,6 +197,16 @@ def run() -> None:
                ADD CONSTRAINT fk_payment_allocation_invoice_school
                FOREIGN KEY (school_id, invoice_id)
                REFERENCES invoices (school_id, id)"""
+        )
+        db.execute(
+            """ALTER TABLE payment_allocations
+               ADD CONSTRAINT payment_allocations_payment_id_fkey
+               FOREIGN KEY (payment_id) REFERENCES payments (id)"""
+        )
+        db.execute(
+            """ALTER TABLE payment_allocations
+               ADD CONSTRAINT payment_allocations_invoice_id_fkey
+               FOREIGN KEY (invoice_id) REFERENCES invoices (id)"""
         )
 
         before = financial_snapshot(db)
