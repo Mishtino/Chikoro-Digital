@@ -83,3 +83,20 @@ def test_same_student_allocation_guard_is_staging_only_and_forward_only():
     assert "update public.payment_allocations" in sql
     assert "delete from" not in sql
     assert "truncate " not in sql
+
+def test_same_student_postgres_rehearsal_targets_only_disposable_loopback():
+    script = (
+        ROOT / "scripts" / "rehearse_same_student_allocation_guard.py"
+    ).read_text(encoding="utf-8").lower()
+
+    assert "validate_database_url(url)" in script
+    assert 'os.environ.get("chikoro_rehearsal_empty_database") != "yes"' in script
+    assert "public schema is not empty" in script
+    assert "20261105_add_financial_uniqueness_backstops.sql" in script
+    assert "20261214_add_same_student_payment_allocation_guard.sql" in script
+    assert "cross-school, cross-student, or orphaned" in script
+    assert "payment_allocations_payment_id_fkey" in script
+    assert "payment_allocations_invoice_id_fkey" in script
+    assert "financial_snapshot(db)" in script
+    assert "fk_payment_allocation_payment_school_student" in script
+    assert "fk_payment_allocation_invoice_school_student" in script
