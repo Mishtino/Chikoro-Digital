@@ -1,4 +1,4 @@
-"""Refuse to run database tooling unless DATABASE_URL targets local Chikoro PostgreSQL.
+"""Refuse to run database tooling unless DATABASE_URL targets an approved local Chikoro PostgreSQL instance.
 
 Usage:
   DATABASE_URL=postgresql://... python scripts/local_db_guard.py -- alembic upgrade head
@@ -15,8 +15,13 @@ from urllib.parse import unquote, urlparse
 
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
-ALLOWED_PORT = 55432
-ALLOWED_DATABASE = "chikoro_local"
+# Exact host/port/database tuples only. The second target is a dedicated,
+# disposable PostgreSQL service for the same-student financial rehearsal.
+ALLOWED_TARGETS = {
+    (host, 55432, "chikoro_local") for host in ALLOWED_HOSTS
+} | {
+    (host, 55433, "chikoro_rehearsal") for host in ALLOWED_HOSTS
+}
 ALLOWED_SCHEMES = {"postgres", "postgresql"}
 
 
@@ -40,11 +45,12 @@ def validate_database_url(database_url: str) -> tuple[bool, str]:
         return False, "Only PostgreSQL URLs are accepted."
     if parsed.hostname not in ALLOWED_HOSTS:
         return False, "Refusing non-local database host."
-    if port != ALLOWED_PORT:
-        return False, f"Refusing database port; expected {ALLOWED_PORT}."
-    if database != ALLOWED_DATABASE:
-        return False, f"Refusing database name; expected {ALLOWED_DATABASE}."
-    return True, "Local Chikoro PostgreSQL target verified."
+    if (parsed.hostname, port, database) not in ALLOWED_TARGETS:
+        return False, (
+            "Refusing database target; use an explicitly approved local "
+            "Chikoro database and port."
+        )
+    return True, "Approved local Chikoro PostgreSQL target verified."
 
 
 def main(argv: list[str] | None = None) -> int:
