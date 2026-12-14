@@ -263,10 +263,22 @@ def run() -> None:
             else:
                 raise AssertionError(f"Database unexpectedly accepted {label}")
 
+        # Use a fresh payment/invoice pair: the base migration intentionally
+        # enforces one allocation per payment/invoice pair, so reusing (1, 1)
+        # would test the older uniqueness guard rather than the new valid path.
+        db.execute(
+            """INSERT INTO invoices
+               (id, school_id, student_id, term_id, invoice_number)
+               VALUES (4, 1, 1, 1, 'INV-4')"""
+        )
+        db.execute(
+            """INSERT INTO payments (id, school_id, student_id, amount, reference)
+               VALUES (3, 1, 1, 15, 'PAY-3')"""
+        )
         db.execute(
             """INSERT INTO payment_allocations
                (id, school_id, payment_id, invoice_id, amount, student_id)
-               VALUES (20, 1, 1, 1, 5, 1)"""
+               VALUES (20, 1, 3, 4, 5, 1)"""
         )
 
     print(
