@@ -20,9 +20,9 @@ STAGING_PROPOSALS = {
     "20261105_add_class_teacher_assignments.sql",
     "20261105_add_financial_uniqueness_backstops.sql",
     "20261105_add_homework_assignments.sql",
-    "20261105_add_parent_teacher_messaging.sql",
     "20261105_add_profiles_platform_role_allowlist.sql",
     "20261105_add_timetable_entries.sql",
+    "20261105_add_parent_teacher_messaging.sql",
     "20261214_add_same_student_payment_allocation_guard.sql",
 }
 
@@ -83,3 +83,28 @@ def test_same_student_allocation_guard_is_staging_only_and_forward_only():
     assert "update public.payment_allocations" in sql
     assert "delete from" not in sql
     assert "truncate " not in sql
+
+
+def test_same_student_preflight_checks_each_ownership_edge_null_safely():
+    sql = (
+        PROPOSED / "20261214_add_same_student_payment_allocation_guard.sql"
+    ).read_text(encoding="utf-8").lower()
+    preflight_start = sql.index("-- left join is essential")
+    preflight_end = sql.index("    end if;", preflight_start)
+    preflight = sql[preflight_start:preflight_end]
+
+    # Both referenced rows must exist; then all three ownership dimensions
+    # must match. IS DISTINCT FROM treats NULL as a mismatch, unlike <>.
+    required_predicates = (
+        "where p.id is null",
+        "or i.id is null",
+        "pa.school_id is distinct from p.school_id",
+        "pa.school_id is distinct from i.school_id",
+        "p.student_id is distinct from i.student_id",
+    )
+    for predicate in required_predicates:
+        assert predicate in preflight, predicate
+
+    assert "pa.school_id <> p.school_id" not in preflight
+    assert "pa.school_id <> i.school_id" not in preflight
+    assert "p.student_id <> i.student_id" not in preflight
