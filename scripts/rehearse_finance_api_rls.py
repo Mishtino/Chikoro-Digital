@@ -143,6 +143,19 @@ def run():
                                 db.rollback()
                             else:
                                 raise AssertionError("Read-only role unexpectedly wrote financial data")
+
+                        # The same pooled connection must not retain the previous
+                        # request's transaction-local tenant identity after Session close.
+                        for table in ("students", "invoices", "payments",
+                                      "payment_allocations", "invoice_lines", "receipts"):
+                            rows_after_close = connection.execute(
+                                text(f"SELECT id FROM public.{table} ORDER BY id")
+                            ).scalars().all()
+                            assert rows_after_close == [], (
+                                f"{table} retained tenant visibility after Session close: "
+                                f"{rows_after_close}"
+                            )
+
                         payments = client.get('/payments',headers=headers)
                         invoices = client.get('/invoices',headers=headers)
                         if not permitted:
