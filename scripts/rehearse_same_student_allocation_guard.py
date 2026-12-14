@@ -74,6 +74,17 @@ def expect_preflight_failure(db, migration: str, message: str) -> None:
         ).fetchall()
     }
     assert not names, f"Failed preflight left partial guard constraints: {names}"
+    student_column = db.execute(
+        """SELECT EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'payment_allocations'
+                 AND column_name = 'student_id'
+           )"""
+    ).fetchone()[0]
+    assert not student_column, (
+        "Failed preflight left payment_allocations.student_id behind"
+    )
 
 
 def run() -> None:
