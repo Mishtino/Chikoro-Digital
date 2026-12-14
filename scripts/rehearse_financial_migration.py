@@ -59,6 +59,53 @@ def run():
                 + ", ".join(sorted(missing_paynow_columns))
             )
 
+        # Verify the relationship and lookup contract as well as column names.
+        expected_paynow_foreign_keys = {
+            ("school_id", "schools", "id"),
+            ("student_id", "students", "id"),
+            ("invoice_id", "invoices", "id"),
+        }
+        actual_paynow_foreign_keys = {
+            (row[0], row[1], row[2]) for row in db.execute(
+                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
+                   FROM information_schema.table_constraints tc
+                   JOIN information_schema.key_column_usage kcu
+                     ON tc.constraint_catalog = kcu.constraint_catalog
+                    AND tc.constraint_schema = kcu.constraint_schema
+                    AND tc.constraint_name = kcu.constraint_name
+                   JOIN information_schema.constraint_column_usage ccu
+                     ON tc.constraint_catalog = ccu.constraint_catalog
+                    AND tc.constraint_schema = ccu.constraint_schema
+                    AND tc.constraint_name = ccu.constraint_name
+                   WHERE tc.constraint_type = 'FOREIGN KEY'
+                     AND tc.table_schema = 'public'
+                     AND tc.table_name = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        if actual_paynow_foreign_keys != expected_paynow_foreign_keys:
+            raise AssertionError(
+                "paynow_attempts foreign-key contract mismatch: "
+                f"missing={expected_paynow_foreign_keys - actual_paynow_foreign_keys}, "
+                f"unexpected={actual_paynow_foreign_keys - expected_paynow_foreign_keys}"
+            )
+
+        expected_paynow_indexes = {
+            "ix_paynow_attempts_school_id", "ix_paynow_attempts_student_id",
+            "ix_paynow_attempts_invoice_id", "ix_paynow_attempts_reference",
+        }
+        actual_paynow_indexes = {
+            row[0] for row in db.execute(
+                """SELECT indexname FROM pg_indexes
+                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        missing_paynow_indexes = expected_paynow_indexes - actual_paynow_indexes
+        if missing_paynow_indexes:
+            raise AssertionError(
+                "paynow_attempts is missing lookup indexes: "
+                + ", ".join(sorted(missing_paynow_indexes))
+            )
+
         db.execute("""INSERT INTO schools (id, code, name) VALUES
                       (1, 'S1', 'School One'), (2, 'S2', 'School Two');
                       INSERT INTO students (id, school_id, student_number, first_name, last_name)
