@@ -39,6 +39,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      financial_rehearsal:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: chikoro_rehearsal
+          POSTGRES_USER: chikoro_rehearsal
+          POSTGRES_PASSWORD: rehearsal_only_change_me
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U chikoro_rehearsal -d chikoro_rehearsal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -55,6 +68,11 @@ jobs:
           ENV: test
           DEBUG: "false"
         run: python -m pytest -q api/tests
+      - name: Rehearse same-student allocation guard on isolated PostgreSQL 17
+        env:
+          DATABASE_URL: postgresql://chikoro_rehearsal:rehearsal_only_change_me@127.0.0.1:55433/chikoro_rehearsal
+          CHIKORO_REHEARSAL_EMPTY_DATABASE: "yes"
+        run: python scripts/rehearse_same_student_allocation_guard.py
       - name: Rehearse verified identity bootstrap under isolated PostgreSQL RLS
         env:
           ENV: test
