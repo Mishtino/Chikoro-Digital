@@ -110,6 +110,31 @@ def run():
                 session.close()
                 assert visible(session) == [], "Second identity survived Session close"
                 session.rollback()
+
+                # Rebind the same Session from a school principal to a
+                # tenant-free platform principal. No school scope or prior
+                # subject may survive this transition on the pooled backend.
+                platform = TenantContext(UUID(int=3), 3, None, "vortex_admin")
+                session.bind_tenant_context(platform)
+                assert visible(session) == [], "Platform principal inherited school rows"
+                platform_state = session.execute(text("""
+                    SELECT pg_backend_pid(),
+                           current_setting('app.school_id', true),
+                           current_setting('request.jwt.claim.sub', true),
+                           current_setting('app.is_platform_admin', true)
+                """)).one()
+                assert platform_state[0] == pid, "Platform rebind switched PostgreSQL backend"
+                assert platform_state[1] in (None, ""), (
+                    f"Platform principal retained school scope: {platform_state[1]!r}"
+                )
+                assert platform_state[2] == str(platform.auth_user_id), (
+                    f"Platform rebind retained previous subject: {platform_state[2]!r}"
+                )
+                assert platform_state[3] == "false"
+                session.commit()
+                session.close()
+                assert visible(session) == [], "Platform identity survived Session close"
+                session.rollback()
                 session.bind_tenant_context(first)
                 rebound_rows = visible(session)
                 rebound_state = session.execute(text("""
