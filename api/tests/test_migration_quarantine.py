@@ -23,6 +23,7 @@ STAGING_PROPOSALS = {
     "20261105_add_parent_teacher_messaging.sql",
     "20261105_add_profiles_platform_role_allowlist.sql",
     "20261105_add_timetable_entries.sql",
+    "20261214_add_same_student_payment_allocation_guard.sql",
 }
 
 
@@ -57,3 +58,24 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_same_student_allocation_guard_is_staging_only_and_forward_only():
+    sql = (
+        PROPOSED / "20261214_add_same_student_payment_allocation_guard.sql"
+    ).read_text(encoding="utf-8").lower()
+
+    assert "proposed for staging only" in sql
+    assert "begin;" in sql
+    assert sql.rstrip().endswith("commit;")
+    assert "is distinct from" in sql
+    assert "set student_id = p.student_id" in sql
+    assert "alter column student_id set not null" in sql
+    assert "unique (school_id, student_id, id)" in sql
+    assert "foreign key (school_id, student_id, payment_id)" in sql
+    assert "foreign key (school_id, student_id, invoice_id)" in sql
+    assert "references public.payments (school_id, student_id, id)" in sql
+    assert "references public.invoices (school_id, student_id, id)" in sql
+    assert "update public.payment_allocations" in sql
+    assert "delete from" not in sql
+    assert "truncate " not in sql
