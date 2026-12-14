@@ -89,6 +89,19 @@ def run():
                 assert connection.scalar(text("SELECT current_user")) == role
                 assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False,False)
 
+                # A pooled runtime connection without a bound tenant identity
+                # must see no financial rows. This catches policies that
+                # accidentally treat missing context as a wildcard.
+                for table in ("students", "invoices", "payments",
+                              "payment_allocations", "invoice_lines", "receipts"):
+                    visible_without_context = connection.execute(
+                        text(f"SELECT id FROM public.{table} ORDER BY id")
+                    ).scalars().all()
+                    assert visible_without_context == [], (
+                        f"{table} exposed rows without tenant context: "
+                        f"{visible_without_context}"
+                    )
+
                 def db_dependency():
                     with TenantContextSession(bind=connection, join_transaction_mode="create_savepoint") as db:
                         yield db
