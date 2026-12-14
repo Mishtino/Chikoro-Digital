@@ -113,3 +113,24 @@ Additional read-only checks found zero duplicate non-NULL payment references and
 `scripts/rehearse_financial_migration.py` exercises six independent dirty-data cases: cross-student allocation, duplicate learner/term invoice, duplicate payment reference, duplicate allocation pair, cross-school payment link and cross-school invoice link. Each must raise the intended preflight error, preserve every column of the invoice/payment/allocation rows, and leave none of the proposal's seven constraints behind. The successful application must also preserve those rows. Repeat application must fail closed while retaining the data and all seven constraints.
 
 These are synthetic loopback PostgreSQL checks run in CI, not evidence that a hosted Supabase staging clone matches production. The proposal and canonical migration chain remain unchanged. Hosted staging with real Auth, restricted-role coverage, concurrency/lock behavior, backups and release approval remain gates. The allocation preflight detects existing cross-student links; the proposed composite foreign keys alone do not enforce learner equality on future writes.
+
+
+### Live staging-versus-production ledger check — 14 December 2026
+
+A fresh read-only query of the connected Supabase projects confirmed that the staging ledger is not a byte-for-byte copy of the production migration history:
+
+| Environment | Version | Name |
+|---|---|---|
+| Staging | `20261118061807` | `staging_baseline_schema_from_repo` |
+| Staging | `20261118061814` | `create_profiles_identity_foundation` |
+| Staging | `20261118061818` | `lock_down_public_data_api` |
+| Staging | `20261118061823` | `add_verified_guardian_link_foundation` |
+| Staging | `20261118061827` | `add_guardian_activation_fields` |
+| Production | `20261104074727` | `create_profiles_identity_foundation` |
+| Production | `20261104082848` | `lock_down_public_data_api` |
+| Production | `20261104082933` | `add_verified_guardian_link_foundation` |
+| Production | `20261104083032` | `add_guardian_activation_fields` |
+
+The additional staging baseline and the staging-specific versions are environment history, not new canonical production migration files. Keep the repository's four recovered production migration definitions unchanged. Do not fabricate migration-history rows, rename the staging baseline to a production version, or move it into `supabase/migrations/` to make the ledgers appear equal. Reconcile the schema by comparing the actual table definitions, constraints, policies and grants, then record any approved forward-only migration separately.
+
+A live read-only catalog query on the same date found RLS enabled but zero policies and FORCE RLS disabled on `public.invoices`, `public.payments` and `public.payment_allocations` in both staging and production. The role catalog contained `anon`, `authenticated` and `service_role`; no `chikoro_api` role was present. This confirms that staging still lacks the financial authorization layer and a restricted application database identity. No hosted schema, migration ledger, grant or role was changed during this check.
