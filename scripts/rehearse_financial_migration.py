@@ -280,24 +280,33 @@ def run():
         db.execute("DROP TABLE public.paynow_attempts")
         paynow_migration = PAYNOW_STAGING_MIGRATION.read_text(encoding="utf-8")
 
-        # A same-named but incorrectly defined supporting index must stop the
-        # migration before CREATE TABLE or any financial data/schema mutation.
-        db.execute("CREATE INDEX uq_students_school_id_id ON public.students (id)")
-        try:
-            db.execute(paynow_migration)
-        except psycopg.errors.RaiseException as exc:
-            assert "uq_students_school_id_id already exists" in str(exc), str(exc)
-            db.rollback()
-        else:
-            raise AssertionError("Migration must reject a conflicting supporting-index name")
-        assert db.execute(
-            "SELECT to_regclass('public.paynow_attempts')"
-        ).fetchone()[0] is None, "Conflicting-index preflight created Paynow table"
-        conflict_definition = db.execute(
-            "SELECT pg_get_indexdef('public.uq_students_school_id_id'::regclass)"
-        ).fetchone()[0]
-        assert "(id)" in conflict_definition and "(school_id, id)" not in conflict_definition
-        db.execute("DROP INDEX public.uq_students_school_id_id")
+        # Either supporting-index name may collide with an unrelated object.
+        # Each collision must fail before creating the Paynow table and preserve
+        # the conflicting index definition for operator inspection.
+        for index_name, table_name in (
+            ("uq_students_school_id_id", "students"),
+            ("uq_invoices_school_id_id", "invoices"),
+        ):
+            db.execute(f"CREATE INDEX {index_name} ON public.{table_name} (id)")
+            try:
+                db.execute(paynow_migration)
+            except psycopg.errors.RaiseException as exc:
+                assert f"{index_name} already exists" in str(exc), str(exc)
+                db.rollback()
+            else:
+                raise AssertionError(
+                    f"Migration must reject conflicting supporting index {index_name}"
+                )
+            assert db.execute(
+                "SELECT to_regclass('public.paynow_attempts')"
+            ).fetchone()[0] is None, (
+                f"Conflicting-index preflight created Paynow table for {index_name}"
+            )
+            conflict_definition = db.execute(
+                "SELECT pg_get_indexdef(%s::regclass)", (f"public.{index_name}",)
+            ).fetchone()[0]
+            assert "(id)" in conflict_definition and "(school_id, id)" not in conflict_definition
+            db.execute(f"DROP INDEX public.{index_name}")
 
         db.execute(paynow_migration)
 
