@@ -1,7 +1,7 @@
 -- Proposed additive staging migration only.
--- Reconciles the absent hosted-staging table to the reviewed canonical model.
--- Deliberately refuses an existing table so partial/drifted objects are inspected,
--- never silently overwritten. Do not apply to production as part of this proposal.
+-- Reconciles the absent hosted-staging table with a tenant-bound Paynow contract.
+-- Refuses an existing table so partial/drifted objects are inspected, never overwritten.
+-- Do not apply to production as part of this proposal.
 
 BEGIN;
 
@@ -21,11 +21,16 @@ BEGIN
 END;
 $paynow_preflight$;
 
+-- Composite unique indexes make (school_id, id) a valid FK target.
+-- Since id is already globally unique, these indexes do not reject valid rows.
+CREATE UNIQUE INDEX uq_students_school_id_id ON public.students(school_id, id);
+CREATE UNIQUE INDEX uq_invoices_school_id_id ON public.invoices(school_id, id);
+
 CREATE TABLE public.paynow_attempts (
   id SERIAL PRIMARY KEY,
   school_id INTEGER NOT NULL REFERENCES public.schools(id),
-  student_id INTEGER REFERENCES public.students(id),
-  invoice_id INTEGER REFERENCES public.invoices(id),
+  student_id INTEGER,
+  invoice_id INTEGER,
   reference VARCHAR(120),
   amount NUMERIC(12,2) NOT NULL,
   currency VARCHAR(3) NOT NULL DEFAULT 'USD',
@@ -35,16 +40,22 @@ CREATE TABLE public.paynow_attempts (
   browser_url TEXT,
   hash_verified BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT fk_paynow_attempts_student_school
+    FOREIGN KEY (school_id, student_id)
+    REFERENCES public.students(school_id, id),
+  CONSTRAINT fk_paynow_attempts_invoice_school
+    FOREIGN KEY (school_id, invoice_id)
+    REFERENCES public.invoices(school_id, id)
 );
 
-CREATE INDEX ix_paynow_attempts_school_id
-  ON public.paynow_attempts(school_id);
-CREATE INDEX ix_paynow_attempts_student_id
-  ON public.paynow_attempts(student_id);
-CREATE INDEX ix_paynow_attempts_invoice_id
-  ON public.paynow_attempts(invoice_id);
-CREATE INDEX ix_paynow_attempts_reference
-  ON public.paynow_attempts(reference);
+CREATE INDEX ix_paynow_attempts_school_id ON public.paynow_attempts(school_id);
+CREATE INDEX ix_paynow_attempts_student_id ON public.paynow_attempts(student_id);
+CREATE INDEX ix_paynow_attempts_invoice_id ON public.paynow_attempts(invoice_id);
+CREATE INDEX ix_paynow_attempts_reference ON public.paynow_attempts(reference);
+
+-- No browser-facing policies or grants are introduced. With RLS enabled and
+-- no policies, anon/authenticated access remains default-deny.
+ALTER TABLE public.paynow_attempts ENABLE ROW LEVEL SECURITY;
 
 COMMIT;
