@@ -129,6 +129,14 @@ def _browser_role_grants(sql: str):
     )
 
 
+def _includes_browser_exposure_role(grantees: str) -> bool:
+    import re
+
+    return re.search(
+        r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE
+    ) is not None
+
+
 def test_proposed_tables_are_not_regranted_to_browser_roles():
     import re
 
@@ -154,12 +162,10 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
                     flags=re.IGNORECASE,
                 )
             }
-            browser_roles = re.search(
-                r"\b(?:anon|authenticated)\b", grantees, flags=re.IGNORECASE
-            )
+            browser_roles = _includes_browser_exposure_role(grantees)
             assert not (created & granted_tables and browser_roles), (
                 f"{migration.name}: proposed tables must not be re-granted "
-                f"to browser roles: {sorted(created & granted_tables)}"
+                f"to browser roles or PUBLIC: {sorted(created & granted_tables)}"
             )
 
 
@@ -177,3 +183,31 @@ def test_browser_grant_scanner_matches_realistic_sql_fixture():
     objects, grantees = grants[0]
     assert "school_messages" in objects.lower()
     assert "authenticated" in grantees.lower()
+
+
+
+def test_proposed_tables_are_not_granted_to_postgres_public_role():
+    """PUBLIC grants also expose privileges to Supabase browser roles."""
+    import re
+
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
+    GRANT SELECT ON TABLE public.school_messages TO PUBLIC;
+    """
+
+    grants = _browser_role_grants(sql)
+    assert len(grants) == 1
+    objects, grantees = grants[0]
+    granted_tables = {
+        name.lower()
+        for name in re.findall(
+            r"(?:public\.)?([a-z_][a-z0-9_]*)",
+            objects,
+            flags=re.IGNORECASE,
+        )
+    }
+    assert "school_messages" in granted_tables
+    assert _includes_browser_exposure_role(grantees)
+    assert _includes_browser_exposure_role("anon")
+    assert _includes_browser_exposure_role("authenticated")
