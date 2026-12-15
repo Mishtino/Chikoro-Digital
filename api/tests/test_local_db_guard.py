@@ -51,7 +51,6 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         )
         self.assertFalse(ok)
 
-
     def test_rejects_other_loopback_host_and_invalid_port(self):
         for url in (
             "postgresql://user:pass@127.0.0.2:55432/chikoro_local",
@@ -61,6 +60,32 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 self.assertFalse(validate_database_url(url)[0])
+
+    def test_allows_dynamic_loopback_port_only_in_github_actions(self):
+        url = "postgresql://user:pass@127.0.0.1:32768/chikoro_local"
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}):
+            self.assertTrue(validate_database_url(url)[0])
+        with patch.dict("os.environ", {}, clear=True):
+            ok, reason = validate_database_url(url)
+            self.assertFalse(ok)
+            self.assertIn("expected 55432", reason)
+
+    def test_dynamic_ci_port_does_not_relax_host_or_database_checks(self):
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}):
+            self.assertFalse(validate_database_url(
+                "postgresql://user:pass@db.example.com:32768/chikoro_local"
+            )[0])
+            self.assertFalse(validate_database_url(
+                "postgresql://user:pass@127.0.0.1:32768/production"
+            )[0])
+
+    def test_dynamic_ci_port_must_be_unprivileged_and_valid(self):
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}):
+            for port in (1, 1023, 65536):
+                with self.subTest(port=port):
+                    self.assertFalse(validate_database_url(
+                        f"postgresql://user:pass@127.0.0.1:{port}/chikoro_local"
+                    )[0])
 
     def test_does_not_launch_command_for_unsafe_database(self):
         with patch.dict("os.environ", {"DATABASE_URL": "postgresql://user:pass@prod.example.com:5432/prod"}):

@@ -20,6 +20,16 @@ ALLOWED_DATABASE = "chikoro_local"
 ALLOWED_SCHEMES = {"postgres", "postgresql"}
 
 
+def _is_ci_ephemeral_port(port: int | None) -> bool:
+    """Accept GitHub Actions' dynamically mapped loopback port only in CI."""
+    return (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("CI") == "true"
+        and port is not None
+        and 1024 <= port <= 65535
+    )
+
+
 def validate_database_url(database_url: str) -> tuple[bool, str]:
     if not database_url:
         return False, "DATABASE_URL is not set."
@@ -40,10 +50,10 @@ def validate_database_url(database_url: str) -> tuple[bool, str]:
         return False, "Only PostgreSQL URLs are accepted."
     if parsed.hostname not in ALLOWED_HOSTS:
         return False, "Refusing non-local database host."
-    if port != ALLOWED_PORT:
-        return False, f"Refusing database port; expected {ALLOWED_PORT}."
+    if port != ALLOWED_PORT and not _is_ci_ephemeral_port(port):
+        return False, f"Refusing database port; expected {ALLOWED_PORT} outside GitHub Actions."
     if database != ALLOWED_DATABASE:
-        return False, f"Refusing database name; expected {ALLOWED_DATABASE}."
+        return False, "Refusing database name; expected chikoro_local."
     return True, "Local Chikoro PostgreSQL target verified."
 
 
