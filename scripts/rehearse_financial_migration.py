@@ -59,6 +59,32 @@ def run():
                 + ", ".join(sorted(missing_paynow_columns))
             )
 
+        expected_paynow_column_contract = {
+            "school_id": ("integer", "NO"),
+            "student_id": ("integer", "YES"),
+            "invoice_id": ("integer", "YES"),
+            "amount": ("numeric", "NO"),
+            "currency": ("character varying", "NO"),
+            "status": ("character varying", "NO"),
+            "hash_verified": ("boolean", "NO"),
+            "created_at": ("timestamp with time zone", "NO"),
+            "updated_at": ("timestamp with time zone", "NO"),
+        }
+        actual_paynow_column_contract = {
+            row[0]: (row[1], row[2]) for row in db.execute(
+                """SELECT column_name, data_type, is_nullable
+                   FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        for column, expected in expected_paynow_column_contract.items():
+            actual = actual_paynow_column_contract.get(column)
+            if actual != expected:
+                raise AssertionError(
+                    f"paynow_attempts.{column} type/nullability mismatch: "
+                    f"expected={expected}, actual={actual}"
+                )
+
         # Verify the relationship and lookup contract as well as column names.
         expected_paynow_foreign_keys = {
             ("school_id", "schools", "id"),
