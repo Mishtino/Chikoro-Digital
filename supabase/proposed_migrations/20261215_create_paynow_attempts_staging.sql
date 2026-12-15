@@ -47,4 +47,9 @@ CREATE INDEX ix_paynow_attempts_invoice_id
 CREATE INDEX ix_paynow_attempts_reference
   ON public.paynow_attempts(reference);
 
+-- Payment attempts contain school and learner identifiers. Keep browser roles
+-- denied until reviewed tenant-scoped policies are introduced separately.
+ALTER TABLE public.paynow_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.paynow_attempts FORCE ROW LEVEL SECURITY;
+
 COMMIT;
