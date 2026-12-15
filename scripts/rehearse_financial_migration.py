@@ -294,28 +294,53 @@ def run():
                 f"unexpected={repaired_columns - expected_paynow_columns}"
             )
 
-        repaired_foreign_keys = {
-            (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
-                   FROM information_schema.table_constraints tc
-                   JOIN information_schema.key_column_usage kcu
-                     ON tc.constraint_catalog = kcu.constraint_catalog
-                    AND tc.constraint_schema = kcu.constraint_schema
-                    AND tc.constraint_name = kcu.constraint_name
-                   JOIN information_schema.constraint_column_usage ccu
-                     ON tc.constraint_catalog = ccu.constraint_catalog
-                    AND tc.constraint_schema = ccu.constraint_schema
-                    AND tc.constraint_name = ccu.constraint_name
-                   WHERE tc.constraint_type = 'FOREIGN KEY'
-                     AND tc.table_schema = 'public'
-                     AND tc.table_name = 'paynow_attempts'"""
+        repaired_constraints = {
+            row[0]: row[1] for row in db.execute(
+                """SELECT conname, pg_get_constraintdef(oid)
+                   FROM pg_constraint
+                   WHERE conrelid = 'public.paynow_attempts'::regclass
+                     AND contype = 'f'"""
             ).fetchall()
         }
-        if repaired_foreign_keys != expected_paynow_foreign_keys:
-            raise AssertionError(
-                "Paynow staging migration foreign-key mismatch: "
-                f"expected={expected_paynow_foreign_keys}, actual={repaired_foreign_keys}"
-            )
+        expected_tenant_constraints = {
+            "fk_paynow_attempts_student_school":
+                "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+            "fk_paynow_attempts_invoice_school":
+                "FOREIGN KEY (school_id, invoice_id) REFERENCES invoices(school_id, id)",
+        }
+        for name, fragment in expected_tenant_constraints.items():
+            definition = repaired_constraints.get(name, "")
+            if fragment not in definition:
+                raise AssertionError(
+                    f"Paynow tenant constraint {name} missing or incorrect: {definition}"
+                )
+
+        rls_enabled = db.execute(
+            """SELECT relrowsecurity FROM pg_class
+               WHERE oid = 'public.paynow_attempts'::regclass"""
+        ).fetchone()[0]
+        if not rls_enabled:
+            raise AssertionError("Paynow staging table must have RLS enabled")
+        policy_count = db.execute(
+            """SELECT count(*) FROM pg_policies
+               WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+        ).fetchone()[0]
+        if policy_count:
+            raise AssertionError("Paynow staging migration must not create browser-facing policies")
+
+        # Cross-school learner and invoice references must fail at the database
+        # boundary even when the referenced IDs exist globally.
+        for column, value in (("student_id", 3), ("invoice_id", 3)):
+            try:
+                db.execute(
+                    f"INSERT INTO public.paynow_attempts (school_id, {column}, amount) "
+                    "VALUES (1, %s, 1.00)", (value,)
+                )
+            except psycopg.errors.IntegrityError:
+                db.rollback()
+            else:
+                raise AssertionError(f"Paynow accepted cross-school {column} reference")
+
 
         repaired_indexes = {
             row[0] for row in db.execute(
