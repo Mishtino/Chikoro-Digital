@@ -115,3 +115,42 @@ def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
             f"{migration.name}: tables missing browser-role privilege revocation: "
             f"{sorted(created - revoked_tables)}"
         )
+
+
+
+def test_proposed_tables_are_not_regranted_to_browser_roles():
+    import re
+
+    for migration in sorted(PROPOSED.glob("*.sql")):
+        sql = migration.read_text(encoding="utf-8")
+        created = {
+            name.lower()
+            for name in re.findall(
+                r"CREATE\\s+TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+(?:public\\.)?([a-z_][a-z0-9_]*)",
+                sql,
+                flags=re.IGNORECASE,
+            )
+        }
+        if not created:
+            continue
+
+        for objects, grantees in re.findall(
+            r"GRANT\\s+.+?\\s+ON\\s+(?:TABLE\\s+)?(.*?)\\s+TO\\s+([^;]+);",
+            sql,
+            flags=re.IGNORECASE | re.DOTALL,
+        ):
+            granted_tables = {
+                name.lower()
+                for name in re.findall(
+                    r"(?:public\\.)?([a-z_][a-z0-9_]*)",
+                    objects,
+                    flags=re.IGNORECASE,
+                )
+            }
+            browser_roles = re.search(
+                r"\\b(?:anon|authenticated)\\b", grantees, flags=re.IGNORECASE
+            )
+            assert not (created & granted_tables and browser_roles), (
+                f"{migration.name}: proposed tables must not be re-granted "
+                f"to browser roles: {sorted(created & granted_tables)}"
+            )
