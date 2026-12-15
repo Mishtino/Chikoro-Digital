@@ -26,7 +26,7 @@ def _is_ci_ephemeral_port(port: int | None) -> bool:
         os.environ.get("GITHUB_ACTIONS") == "true"
         and os.environ.get("CI") == "true"
         and port is not None
-        and 1024 <= port <= 65535
+        and 32768 <= port <= 65535
     )
 
 
