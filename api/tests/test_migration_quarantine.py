@@ -188,6 +188,8 @@ def test_browser_grant_scanner_matches_realistic_sql_fixture():
 
 def test_proposed_tables_are_not_granted_to_postgres_public_role():
     """PUBLIC grants also expose privileges to Supabase browser roles."""
+    import re
+
     sql = """
     CREATE TABLE public.school_messages (id uuid primary key);
     REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
