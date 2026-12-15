@@ -281,6 +281,24 @@ def run():
         paynow_migration = PAYNOW_STAGING_MIGRATION.read_text(encoding="utf-8")
         db.execute(paynow_migration)
 
+        # The additive table must not become an RLS-off island in an otherwise
+        # locked-down schema. FORCE RLS also protects against accidental owner
+        # access; BYPASSRLS roles remain a separately audited exception.
+        rls_state = db.execute(
+            """SELECT relrowsecurity, relforcerowsecurity
+               FROM pg_class WHERE oid = 'public.paynow_attempts'::regclass"""
+        ).fetchone()
+        assert rls_state == (True, True), f"Paynow table RLS/FORCE RLS mismatch: {rls_state}"
+
+        browser_grants = db.execute(
+            """SELECT grantee, privilege_type
+               FROM information_schema.table_privileges
+               WHERE table_schema = 'public'
+                 AND table_name = 'paynow_attempts'
+                 AND grantee IN ('PUBLIC', 'anon', 'authenticated')"""
+        ).fetchall()
+        assert not browser_grants, f"Paynow table exposes browser privileges: {browser_grants}"
+
         repaired_columns = {
             row[0] for row in db.execute(
                 """SELECT column_name FROM information_schema.columns
