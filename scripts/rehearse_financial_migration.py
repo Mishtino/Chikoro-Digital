@@ -67,8 +67,8 @@ def run():
             "currency": ("character varying", "NO"),
             "status": ("character varying", "NO"),
             "hash_verified": ("boolean", "NO"),
-            "created_at": ("timestamp without time zone", "NO"),
-            "updated_at": ("timestamp without time zone", "NO"),
+            "created_at": ("timestamp with time zone", "NO"),
+            "updated_at": ("timestamp with time zone", "NO"),
         }
         actual_paynow_column_contract = {
             row[0]: (row[1], row[2]) for row in db.execute(
