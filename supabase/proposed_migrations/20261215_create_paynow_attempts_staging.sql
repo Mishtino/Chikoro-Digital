@@ -18,6 +18,18 @@ BEGIN
     RAISE EXCEPTION
       'public.paynow_attempts already exists; inspect its columns, constraints and indexes before applying';
   END IF;
+
+  -- Never let CREATE INDEX silently collide with a pre-existing object name.
+  -- The operator must inspect any same-named index before reconciliation.
+  IF to_regclass('public.uq_students_school_id_id') IS NOT NULL THEN
+    RAISE EXCEPTION
+      'public.uq_students_school_id_id already exists; inspect its definition before applying';
+  END IF;
+
+  IF to_regclass('public.uq_invoices_school_id_id') IS NOT NULL THEN
+    RAISE EXCEPTION
+      'public.uq_invoices_school_id_id already exists; inspect its definition before applying';
+  END IF;
 END;
 $paynow_preflight$;
 
