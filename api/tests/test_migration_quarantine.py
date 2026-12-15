@@ -167,12 +167,12 @@ def test_browser_grant_scanner_matches_realistic_sql_fixture():
     GRANT SELECT ON TABLE public.school_messages TO authenticated;
     """
     created = re.findall(
-        r"CREATE\\s+TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+(?:public\\.)?([a-z_][a-z0-9_]*)",
+        r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
         sql,
         flags=re.IGNORECASE,
     )
     grants = re.findall(
-        r"GRANT\\s+.+?\\s+ON\\s+(?:TABLE\\s+)?(.*?)\\s+TO\\s+([^;]+);",
+        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
         sql,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -180,4 +180,4 @@ def test_browser_grant_scanner_matches_realistic_sql_fixture():
     assert len(grants) == 1
     objects, grantees = grants[0]
     assert "school_messages" in objects.lower()
-    assert re.search(r"\\b(?:anon|authenticated)\\b", grantees, re.IGNORECASE)
+    assert re.search(r"\b(?:anon|authenticated)\b", grantees, re.IGNORECASE)
