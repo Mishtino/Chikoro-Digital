@@ -72,7 +72,25 @@ def run():
                         AND p.id=NULLIF(current_setting('request.jwt.claim.sub',true),'')::uuid))"""))
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
                 assert connection.scalar(text("SELECT current_user")) == role
-                assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False, False)
+                role_flags = connection.execute(text("""
+                    SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                           rolreplication, rolbypassrls, rolinherit
+                    FROM pg_roles WHERE rolname=current_user
+                """)).one()
+                assert tuple(role_flags) == (False, False, False, False, False, False, False), (
+                    f"Identity bootstrap role has elevated role attributes: {tuple(role_flags)}"
+                )
+                membership_count = connection.scalar(text("""
+                    SELECT count(*) FROM pg_auth_members
+                    WHERE member = (SELECT oid FROM pg_roles WHERE rolname=current_user)
+                """))
+                assert membership_count == 0, "Identity bootstrap role inherits another role's privileges"
+                assert not connection.scalar(text(
+                    "SELECT has_database_privilege(current_user, current_database(), 'CREATE')"
+                )), "Identity bootstrap role can create database objects"
+                assert not connection.scalar(text(
+                    "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
+                )), "Identity bootstrap role can create objects in public schema"
 
                 def session():
                     return TenantContextSession(bind=connection, join_transaction_mode="create_savepoint")
