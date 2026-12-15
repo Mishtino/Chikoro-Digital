@@ -23,11 +23,10 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         )
         self.assertFalse(ok)
 
-    def test_rejects_production_port(self):
-        ok, _ = validate_database_url(
-            "postgresql://user:pass@127.0.0.1:5432/chikoro_local"
-        )
-        self.assertFalse(ok)
+    def test_rejects_production_port_even_in_github_actions(self):
+        url = "postgresql://user:pass@127.0.0.1:5432/chikoro_local"
+        with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}):
+            self.assertFalse(validate_database_url(url)[0])
 
     def test_rejects_wrong_database_name(self):
         ok, _ = validate_database_url(
@@ -81,7 +80,7 @@ class LocalDatabaseGuardTests(unittest.TestCase):
 
     def test_dynamic_ci_port_must_be_unprivileged_and_valid(self):
         with patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "CI": "true"}):
-            for port in (1, 1023, 65536):
+            for port in (1, 1023, 5432, 32767, 65536):
                 with self.subTest(port=port):
                     self.assertFalse(validate_database_url(
                         f"postgresql://user:pass@127.0.0.1:{port}/chikoro_local"
