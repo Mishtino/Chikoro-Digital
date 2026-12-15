@@ -331,9 +331,16 @@ def run():
                 f"unexpected={repaired_columns - expected_paynow_columns}"
             )
 
+        # Use the same grouped constraint contract for the post-migration
+        # verification as for the canonical baseline. A flattened set of
+        # (source column, target table, target column) triples cannot distinguish
+        # a composite FK from several independent single-column FKs.
         repaired_foreign_keys = {
-            (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT source_attribute.attname, target_relation.relname, target_attribute.attname
+            (row[0], tuple(row[1]), tuple(row[2]))
+            for row in db.execute(
+                """SELECT target_relation.relname,
+                          array_agg(source_attribute.attname ORDER BY source_key.ordinal_position),
+                          array_agg(target_attribute.attname ORDER BY target_key.ordinal_position)
                    FROM pg_constraint constraint_row
                    JOIN pg_class source_relation
                      ON source_relation.oid = constraint_row.conrelid
@@ -354,7 +361,8 @@ def run():
                     AND target_attribute.attnum = target_key.attnum
                    WHERE constraint_row.contype = 'f'
                      AND source_namespace.nspname = 'public'
-                     AND source_relation.relname = 'paynow_attempts'"""
+                     AND source_relation.relname = 'paynow_attempts'
+                   GROUP BY constraint_row.oid, target_relation.relname"""
             ).fetchall()
         }
         if repaired_foreign_keys != expected_paynow_foreign_keys:
