@@ -279,6 +279,26 @@ def run():
         # empty test fixture and prove the proposed migration reconstructs it.
         db.execute("DROP TABLE public.paynow_attempts")
         paynow_migration = PAYNOW_STAGING_MIGRATION.read_text(encoding="utf-8")
+
+        # A same-named but incorrectly defined supporting index must stop the
+        # migration before CREATE TABLE or any financial data/schema mutation.
+        db.execute("CREATE INDEX uq_students_school_id_id ON public.students (id)")
+        try:
+            db.execute(paynow_migration)
+        except psycopg.errors.RaiseException as exc:
+            assert "uq_students_school_id_id already exists" in str(exc), str(exc)
+            db.rollback()
+        else:
+            raise AssertionError("Migration must reject a conflicting supporting-index name")
+        assert db.execute(
+            "SELECT to_regclass('public.paynow_attempts')"
+        ).fetchone()[0] is None, "Conflicting-index preflight created Paynow table"
+        conflict_definition = db.execute(
+            "SELECT pg_get_indexdef('public.uq_students_school_id_id'::regclass)"
+        ).fetchone()[0]
+        assert "(id)" in conflict_definition and "(school_id, id)" not in conflict_definition
+        db.execute("DROP INDEX public.uq_students_school_id_id")
+
         db.execute(paynow_migration)
 
         repaired_columns = {
