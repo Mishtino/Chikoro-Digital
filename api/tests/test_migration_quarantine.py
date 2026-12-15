@@ -118,6 +118,17 @@ def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
 
 
 
+def _browser_role_grants(sql: str):
+    """Return GRANT targets and grantees for the proposed-migration safety check."""
+    import re
+
+    return re.findall(
+        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
+        sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+
 def test_proposed_tables_are_not_regranted_to_browser_roles():
     import re
 
@@ -134,11 +145,7 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
         if not created:
             continue
 
-        for objects, grantees in re.findall(
-            r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
-            sql,
-            flags=re.IGNORECASE | re.DOTALL,
-        ):
+        for objects, grantees in _browser_role_grants(sql):
             granted_tables = {
                 name.lower()
                 for name in re.findall(
@@ -156,28 +163,17 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
             )
 
 
-
 def test_browser_grant_scanner_matches_realistic_sql_fixture():
-    """Guard the static SQL scanner against accidentally over-escaped regexes."""
-    import re
-
+    """Exercise the same grant parser used by the proposed-migration guard."""
     sql = """
     CREATE TABLE public.school_messages (id uuid primary key);
     REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
     GRANT SELECT ON TABLE public.school_messages TO authenticated;
     """
-    created = re.findall(
-        r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
-        sql,
-        flags=re.IGNORECASE,
-    )
-    grants = re.findall(
-        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
-        sql,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    assert [name.lower() for name in created] == ["school_messages"]
+
+    grants = _browser_role_grants(sql)
+
     assert len(grants) == 1
     objects, grantees = grants[0]
     assert "school_messages" in objects.lower()
-    assert re.search(r"\b(?:anon|authenticated)\b", grantees, re.IGNORECASE)
+    assert "authenticated" in grantees.lower()
