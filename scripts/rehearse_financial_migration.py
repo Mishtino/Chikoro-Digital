@@ -15,6 +15,7 @@ from local_db_guard import validate_database_url
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "db" / "schema.sql"
 MIGRATION = ROOT / "supabase" / "proposed_migrations" / "20261105_add_financial_uniqueness_backstops.sql"
+PAYNOW_STAGING_MIGRATION = ROOT / "supabase" / "proposed_migrations" / "20261215_create_paynow_attempts_staging.sql"
 
 
 def run():
@@ -273,7 +274,89 @@ def run():
                       VALUES (20, 2, 3, 5, 'PAY-1'), (21, 1, 1, 5, NULL),
                              (22, 1, 1, 5, NULL)""")
 
-    print("PASS: isolated PostgreSQL financial-migration rehearsal and baseline Paynow schema check")
+        # Rehearse the additive hosted-staging repair on this disposable database.
+        # The canonical schema already created the table, so remove only that
+        # empty test fixture and prove the proposed migration reconstructs it.
+        db.execute("DROP TABLE public.paynow_attempts")
+        paynow_migration = PAYNOW_STAGING_MIGRATION.read_text(encoding="utf-8")
+        db.execute(paynow_migration)
+
+        repaired_columns = {
+            row[0] for row in db.execute(
+                """SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        if repaired_columns != expected_paynow_columns:
+            raise AssertionError(
+                "Paynow staging migration column mismatch: "
+                f"missing={expected_paynow_columns - repaired_columns}, "
+                f"unexpected={repaired_columns - expected_paynow_columns}"
+            )
+
+        repaired_foreign_keys = {
+            (row[0], row[1], row[2]) for row in db.execute(
+                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
+                   FROM information_schema.table_constraints tc
+                   JOIN information_schema.key_column_usage kcu
+                     ON tc.constraint_catalog = kcu.constraint_catalog
+                    AND tc.constraint_schema = kcu.constraint_schema
+                    AND tc.constraint_name = kcu.constraint_name
+                   JOIN information_schema.constraint_column_usage ccu
+                     ON tc.constraint_catalog = ccu.constraint_catalog
+                    AND tc.constraint_schema = ccu.constraint_schema
+                    AND tc.constraint_name = ccu.constraint_name
+                   WHERE tc.constraint_type = 'FOREIGN KEY'
+                     AND tc.table_schema = 'public'
+                     AND tc.table_name = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        if repaired_foreign_keys != expected_paynow_foreign_keys:
+            raise AssertionError(
+                "Paynow staging migration foreign-key mismatch: "
+                f"expected={expected_paynow_foreign_keys}, actual={repaired_foreign_keys}"
+            )
+
+        repaired_indexes = {
+            row[0] for row in db.execute(
+                """SELECT indexname FROM pg_indexes
+                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+            ).fetchall()
+        }
+        if not expected_paynow_indexes.issubset(repaired_indexes):
+            raise AssertionError(
+                "Paynow staging migration missing indexes: "
+                f"{expected_paynow_indexes - repaired_indexes}"
+            )
+
+        inserted = db.execute(
+            """INSERT INTO public.paynow_attempts (school_id, amount)
+               VALUES (1, 12.34)
+               RETURNING id, amount, currency, status, hash_verified"""
+        ).fetchone()
+        assert inserted[0] > 0 and str(inserted[1]) == "12.34", inserted
+        assert inserted[2:] == ("USD", "created", False), inserted
+        sequence = db.execute(
+            "SELECT pg_get_serial_sequence('public.paynow_attempts', 'id')"
+        ).fetchone()[0]
+        assert sequence == "public.paynow_attempts_id_seq", sequence
+
+        before_repeat = db.execute(
+            "SELECT id, school_id, amount, currency, status FROM public.paynow_attempts ORDER BY id"
+        ).fetchall()
+        try:
+            db.execute(paynow_migration)
+        except psycopg.errors.RaiseException as exc:
+            assert "already exists; inspect" in str(exc), str(exc)
+            db.rollback()
+        else:
+            raise AssertionError("Repeated Paynow staging migration should fail closed")
+        after_repeat = db.execute(
+            "SELECT id, school_id, amount, currency, status FROM public.paynow_attempts ORDER BY id"
+        ).fetchall()
+        assert after_repeat == before_repeat, "Repeated migration changed Paynow records"
+
+    print("PASS: isolated PostgreSQL financial-migration rehearsal plus Paynow staging repair rehearsal")
 
 
 if __name__ == "__main__":
