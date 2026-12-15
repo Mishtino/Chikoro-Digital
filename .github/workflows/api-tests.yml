@@ -33,7 +33,7 @@ jobs:
           POSTGRES_USER: chikoro_local
           POSTGRES_PASSWORD: local_only_change_me
         ports:
-          - 55432:5432
+          - 5432/tcp
         options: >-
           --health-cmd "pg_isready -U chikoro_local -d chikoro_local"
           --health-interval 5s
@@ -59,25 +59,25 @@ jobs:
         env:
           ENV: test
           DEBUG: "false"
-          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:${{ job.services.postgres.ports[5432] }}/chikoro_local
           CHIKORO_REHEARSAL_IDENTITY: "yes"
         run: python scripts/rehearse_tenant_identity.py
       - name: Rehearse financial migration against isolated PostgreSQL 17
         env:
-          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:${{ job.services.postgres.ports[5432] }}/chikoro_local
           CHIKORO_REHEARSAL_EMPTY_DATABASE: "yes"
         run: python scripts/rehearse_financial_migration.py
       - name: Rehearse school finance read and write API under isolated PostgreSQL RLS
         env:
           ENV: test
           DEBUG: "false"
-          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:${{ job.services.postgres.ports[5432] }}/chikoro_local
           CHIKORO_REHEARSAL_FINANCE_API: "yes"
           CHIKORO_REHEARSAL_FINANCE_WRITES: "yes"
         run: python scripts/rehearse_finance_api_rls.py
       - name: Rehearse tenant context and RLS against isolated PostgreSQL 17
         env:
-          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:${{ job.services.postgres.ports[5432] }}/chikoro_local
           CHIKORO_REHEARSAL_TENANT_CONTEXT: "yes"
         run: python scripts/rehearse_tenant_context.py
 
