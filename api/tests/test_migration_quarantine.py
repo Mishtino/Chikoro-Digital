@@ -133,7 +133,7 @@ def _includes_browser_exposure_role(grantees: str) -> bool:
     import re
 
     return re.search(
-        r"\\b(?:anon|authenticated|public)\\b", grantees, flags=re.IGNORECASE
+        r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE
     ) is not None
 
 
@@ -162,9 +162,7 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
                     flags=re.IGNORECASE,
                 )
             }
-            browser_roles = re.search(
-                r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE
-            )
+            browser_roles = _includes_browser_exposure_role(grantees)
             assert not (created & granted_tables and browser_roles), (
                 f"{migration.name}: proposed tables must not be re-granted "
                 f"to browser roles or PUBLIC: {sorted(created & granted_tables)}"
@@ -190,8 +188,6 @@ def test_browser_grant_scanner_matches_realistic_sql_fixture():
 
 def test_proposed_tables_are_not_granted_to_postgres_public_role():
     """PUBLIC grants also expose privileges to Supabase browser roles."""
-    import re
-
     sql = """
     CREATE TABLE public.school_messages (id uuid primary key);
     REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
@@ -209,7 +205,7 @@ def test_proposed_tables_are_not_granted_to_postgres_public_role():
             flags=re.IGNORECASE,
         )
     }
-    public_role = re.search(r"\bpublic\b", grantees, flags=re.IGNORECASE)
-
     assert "school_messages" in granted_tables
-    assert public_role is not None
+    assert _includes_browser_exposure_role(grantees)
+    assert _includes_browser_exposure_role("anon")
+    assert _includes_browser_exposure_role("authenticated")
