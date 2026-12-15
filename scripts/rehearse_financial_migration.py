@@ -136,11 +136,11 @@ def run():
                      ON tc.constraint_catalog = kcu.constraint_catalog
                     AND tc.constraint_schema = kcu.constraint_schema
                     AND tc.constraint_name = kcu.constraint_name
-                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
                    JOIN information_schema.constraint_column_usage ccu
                      ON tc.constraint_catalog = ccu.constraint_catalog
                     AND tc.constraint_schema = ccu.constraint_schema
                     AND tc.constraint_name = ccu.constraint_name
+                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
                    WHERE tc.constraint_type = 'FOREIGN KEY'
                      AND tc.table_schema = 'public'
                      AND tc.table_name = 'paynow_attempts'"""
@@ -161,7 +161,8 @@ def run():
         actual_paynow_indexes = {
             row[0] for row in db.execute(
                 """SELECT indexname FROM pg_indexes
-                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+                   WHERE schemaname = 'public' AND indexname = ANY(%s)""",
+                (list(expected_paynow_indexes),)
             ).fetchall()
         }
         missing_paynow_indexes = expected_paynow_indexes - actual_paynow_indexes
@@ -329,6 +330,7 @@ def run():
                      ON tc.constraint_catalog = ccu.constraint_catalog
                     AND tc.constraint_schema = ccu.constraint_schema
                     AND tc.constraint_name = ccu.constraint_name
+                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
                    WHERE tc.constraint_type = 'FOREIGN KEY'
                      AND tc.table_schema = 'public'
                      AND tc.table_name = 'paynow_attempts'"""
@@ -343,7 +345,8 @@ def run():
         repaired_indexes = {
             row[0] for row in db.execute(
                 """SELECT indexname FROM pg_indexes
-                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+                   WHERE schemaname = 'public' AND indexname = ANY(%s)""",
+                (list(expected_paynow_indexes),)
             ).fetchall()
         }
         if not expected_paynow_indexes.issubset(repaired_indexes):
