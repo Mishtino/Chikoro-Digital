@@ -129,6 +129,14 @@ def _browser_role_grants(sql: str):
     )
 
 
+def _includes_browser_exposure_role(grantees: str) -> bool:
+    import re
+
+    return re.search(
+        r"\\b(?:anon|authenticated|public)\\b", grantees, flags=re.IGNORECASE
+    ) is not None
+
+
 def test_proposed_tables_are_not_regranted_to_browser_roles():
     import re
 
