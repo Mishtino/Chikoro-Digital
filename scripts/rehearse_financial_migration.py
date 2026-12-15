@@ -85,6 +85,39 @@ def run():
                     f"expected={expected}, actual={actual}"
                 )
 
+        expected_paynow_numeric_contract = {"amount": (12, 2)}
+        actual_paynow_numeric_contract = {
+            row[0]: (row[1], row[2]) for row in db.execute(
+                """SELECT column_name, numeric_precision, numeric_scale
+                   FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'paynow_attempts'
+                     AND data_type = 'numeric'"""
+            ).fetchall()
+        }
+        if actual_paynow_numeric_contract != expected_paynow_numeric_contract:
+            raise AssertionError(
+                "paynow_attempts numeric precision/scale mismatch: "
+                f"expected={expected_paynow_numeric_contract}, actual={actual_paynow_numeric_contract}"
+            )
+
+        expected_paynow_varchar_lengths = {
+            "reference": 120, "currency": 3, "status": 20, "paynow_reference": 120,
+        }
+        actual_paynow_varchar_lengths = {
+            row[0]: row[1] for row in db.execute(
+                """SELECT column_name, character_maximum_length
+                   FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'paynow_attempts'
+                     AND data_type = 'character varying'"""
+            ).fetchall()
+        }
+        for column, expected in expected_paynow_varchar_lengths.items():
+            actual = actual_paynow_varchar_lengths.get(column)
+            if actual != expected:
+                raise AssertionError(
+                    f"paynow_attempts.{column} length mismatch: expected={expected}, actual={actual}"
+                )
+
         # Verify the relationship and lookup contract as well as column names.
         expected_paynow_foreign_keys = {
             ("school_id", "schools", "id"),
