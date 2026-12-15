@@ -120,17 +120,21 @@ def run():
                 )
 
         # Verify the relationship and lookup contract as well as column names.
+        # Compare complete FK constraints as ordered column tuples. Flattening
+        # composite keys into independent triples loses the constraint boundary
+        # and can make a partial relationship look equivalent to the intended one.
         expected_paynow_foreign_keys = {
-            ("school_id", "schools", "id"),
-            ("school_id", "students", "school_id"),
-            ("student_id", "students", "id"),
-            ("school_id", "invoices", "school_id"),
-            ("student_id", "invoices", "student_id"),
-            ("invoice_id", "invoices", "id"),
+            ("schools", ("school_id",), ("id",)),
+            ("students", ("school_id", "student_id"), ("school_id", "id")),
+            ("invoices", ("school_id", "student_id", "invoice_id"),
+             ("school_id", "student_id", "id")),
         }
         actual_paynow_foreign_keys = {
-            (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT source_attribute.attname, target_relation.relname, target_attribute.attname
+            (row[0], tuple(row[1]), tuple(row[2]))
+            for row in db.execute(
+                """SELECT target_relation.relname,
+                          array_agg(source_attribute.attname ORDER BY source_key.ordinal_position),
+                          array_agg(target_attribute.attname ORDER BY target_key.ordinal_position)
                    FROM pg_constraint constraint_row
                    JOIN pg_class source_relation
                      ON source_relation.oid = constraint_row.conrelid
@@ -151,7 +155,8 @@ def run():
                     AND target_attribute.attnum = target_key.attnum
                    WHERE constraint_row.contype = 'f'
                      AND source_namespace.nspname = 'public'
-                     AND source_relation.relname = 'paynow_attempts'"""
+                     AND source_relation.relname = 'paynow_attempts'
+                   GROUP BY constraint_row.oid, target_relation.relname"""
             ).fetchall()
         }
         if actual_paynow_foreign_keys != expected_paynow_foreign_keys:
