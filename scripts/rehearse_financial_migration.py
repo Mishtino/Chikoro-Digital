@@ -130,20 +130,28 @@ def run():
         }
         actual_paynow_foreign_keys = {
             (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
-                   FROM information_schema.table_constraints tc
-                   JOIN information_schema.key_column_usage kcu
-                     ON tc.constraint_catalog = kcu.constraint_catalog
-                    AND tc.constraint_schema = kcu.constraint_schema
-                    AND tc.constraint_name = kcu.constraint_name
-                   JOIN information_schema.constraint_column_usage ccu
-                     ON tc.constraint_catalog = ccu.constraint_catalog
-                    AND tc.constraint_schema = ccu.constraint_schema
-                    AND tc.constraint_name = ccu.constraint_name
-                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
-                   WHERE tc.constraint_type = 'FOREIGN KEY'
-                     AND tc.table_schema = 'public'
-                     AND tc.table_name = 'paynow_attempts'"""
+                """SELECT source_attribute.attname, target_relation.relname, target_attribute.attname
+                   FROM pg_constraint constraint_row
+                   JOIN pg_class source_relation
+                     ON source_relation.oid = constraint_row.conrelid
+                   JOIN pg_namespace source_namespace
+                     ON source_namespace.oid = source_relation.relnamespace
+                   JOIN pg_class target_relation
+                     ON target_relation.oid = constraint_row.confrelid
+                   JOIN LATERAL unnest(constraint_row.conkey)
+                     WITH ORDINALITY AS source_key(attnum, ordinal_position) ON TRUE
+                   JOIN LATERAL unnest(constraint_row.confkey)
+                     WITH ORDINALITY AS target_key(attnum, ordinal_position)
+                     ON target_key.ordinal_position = source_key.ordinal_position
+                   JOIN pg_attribute source_attribute
+                     ON source_attribute.attrelid = source_relation.oid
+                    AND source_attribute.attnum = source_key.attnum
+                   JOIN pg_attribute target_attribute
+                     ON target_attribute.attrelid = target_relation.oid
+                    AND target_attribute.attnum = target_key.attnum
+                   WHERE constraint_row.contype = 'f'
+                     AND source_namespace.nspname = 'public'
+                     AND source_relation.relname = 'paynow_attempts'"""
             ).fetchall()
         }
         if actual_paynow_foreign_keys != expected_paynow_foreign_keys:
@@ -320,20 +328,28 @@ def run():
 
         repaired_foreign_keys = {
             (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
-                   FROM information_schema.table_constraints tc
-                   JOIN information_schema.key_column_usage kcu
-                     ON tc.constraint_catalog = kcu.constraint_catalog
-                    AND tc.constraint_schema = kcu.constraint_schema
-                    AND tc.constraint_name = kcu.constraint_name
-                   JOIN information_schema.constraint_column_usage ccu
-                     ON tc.constraint_catalog = ccu.constraint_catalog
-                    AND tc.constraint_schema = ccu.constraint_schema
-                    AND tc.constraint_name = ccu.constraint_name
-                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
-                   WHERE tc.constraint_type = 'FOREIGN KEY'
-                     AND tc.table_schema = 'public'
-                     AND tc.table_name = 'paynow_attempts'"""
+                """SELECT source_attribute.attname, target_relation.relname, target_attribute.attname
+                   FROM pg_constraint constraint_row
+                   JOIN pg_class source_relation
+                     ON source_relation.oid = constraint_row.conrelid
+                   JOIN pg_namespace source_namespace
+                     ON source_namespace.oid = source_relation.relnamespace
+                   JOIN pg_class target_relation
+                     ON target_relation.oid = constraint_row.confrelid
+                   JOIN LATERAL unnest(constraint_row.conkey)
+                     WITH ORDINALITY AS source_key(attnum, ordinal_position) ON TRUE
+                   JOIN LATERAL unnest(constraint_row.confkey)
+                     WITH ORDINALITY AS target_key(attnum, ordinal_position)
+                     ON target_key.ordinal_position = source_key.ordinal_position
+                   JOIN pg_attribute source_attribute
+                     ON source_attribute.attrelid = source_relation.oid
+                    AND source_attribute.attnum = source_key.attnum
+                   JOIN pg_attribute target_attribute
+                     ON target_attribute.attrelid = target_relation.oid
+                    AND target_attribute.attnum = target_key.attnum
+                   WHERE constraint_row.contype = 'f'
+                     AND source_namespace.nspname = 'public'
+                     AND source_relation.relname = 'paynow_attempts'"""
             ).fetchall()
         }
         if repaired_foreign_keys != expected_paynow_foreign_keys:
