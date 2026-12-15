@@ -76,7 +76,7 @@ def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
         created = {
             name.lower()
             for name in re.findall(
-                r"CREATE\\s+TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+(?:public\\.)?([a-z_][a-z0-9_]*)",
+                r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
                 sql,
                 flags=re.IGNORECASE,
             )
@@ -87,7 +87,7 @@ def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
         enabled = {
             name.lower()
             for name in re.findall(
-                r"ALTER\\s+TABLE\\s+(?:public\\.)?([a-z_][a-z0-9_]*)\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY",
+                r"ALTER\s+TABLE\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY",
                 sql,
                 flags=re.IGNORECASE,
             )
@@ -99,14 +99,14 @@ def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
 
         revoked_tables = set()
         for statement in re.findall(
-            r"REVOKE\\s+ALL(?:\\s+PRIVILEGES)?\\s+ON\\s+(?:TABLE\\s+)?(.*?);",
+            r"REVOKE\s+ALL(?:\s+PRIVILEGES)?\s+ON\s+(?:TABLE\s+)?(.*?)\s+FROM\s+anon\s*,\s*authenticated;",
             sql,
             flags=re.IGNORECASE | re.DOTALL,
         ):
             revoked_tables.update(
                 name.lower()
                 for name in re.findall(
-                    r"(?:public\\.)?([a-z_][a-z0-9_]*)",
+                    r"(?:public\.)?([a-z_][a-z0-9_]*)",
                     statement,
                     flags=re.IGNORECASE,
                 )
