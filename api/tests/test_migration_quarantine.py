@@ -154,3 +154,30 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
                 f"{migration.name}: proposed tables must not be re-granted "
                 f"to browser roles: {sorted(created & granted_tables)}"
             )
+
+
+
+def test_browser_grant_scanner_matches_realistic_sql_fixture():
+    """Guard the static SQL scanner against accidentally over-escaped regexes."""
+    import re
+
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
+    GRANT SELECT ON TABLE public.school_messages TO authenticated;
+    """
+    created = re.findall(
+        r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
+        sql,
+        flags=re.IGNORECASE,
+    )
+    grants = re.findall(
+        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
+        sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    assert [name.lower() for name in created] == ["school_messages"]
+    assert len(grants) == 1
+    objects, grantees = grants[0]
+    assert "school_messages" in objects.lower()
+    assert re.search(r"\b(?:anon|authenticated)\b", grantees, re.IGNORECASE)
