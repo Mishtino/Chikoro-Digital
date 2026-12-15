@@ -65,3 +65,53 @@ def test_financial_rehearsal_empty_database_guard_includes_sequences():
     )
     assert "c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')" in script
     assert "Refusing rehearsal: public schema is not empty" in script
+
+
+
+def test_every_new_proposed_table_enables_rls_and_revokes_browser_roles():
+    import re
+
+    for migration in sorted(PROPOSED.glob("*.sql")):
+        sql = migration.read_text(encoding="utf-8")
+        created = {
+            name.lower()
+            for name in re.findall(
+                r"CREATE\\s+TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+(?:public\\.)?([a-z_][a-z0-9_]*)",
+                sql,
+                flags=re.IGNORECASE,
+            )
+        }
+        if not created:
+            continue
+
+        enabled = {
+            name.lower()
+            for name in re.findall(
+                r"ALTER\\s+TABLE\\s+(?:public\\.)?([a-z_][a-z0-9_]*)\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY",
+                sql,
+                flags=re.IGNORECASE,
+            )
+        }
+        assert created <= enabled, (
+            f"{migration.name}: tables missing ENABLE ROW LEVEL SECURITY: "
+            f"{sorted(created - enabled)}"
+        )
+
+        revoked_tables = set()
+        for statement in re.findall(
+            r"REVOKE\\s+ALL(?:\\s+PRIVILEGES)?\\s+ON\\s+(?:TABLE\\s+)?(.*?);",
+            sql,
+            flags=re.IGNORECASE | re.DOTALL,
+        ):
+            revoked_tables.update(
+                name.lower()
+                for name in re.findall(
+                    r"(?:public\\.)?([a-z_][a-z0-9_]*)",
+                    statement,
+                    flags=re.IGNORECASE,
+                )
+            )
+        assert created <= revoked_tables, (
+            f"{migration.name}: tables missing browser-role privilege revocation: "
+            f"{sorted(created - revoked_tables)}"
+        )
