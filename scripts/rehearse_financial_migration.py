@@ -122,7 +122,10 @@ def run():
         # Verify the relationship and lookup contract as well as column names.
         expected_paynow_foreign_keys = {
             ("school_id", "schools", "id"),
+            ("school_id", "students", "school_id"),
             ("student_id", "students", "id"),
+            ("school_id", "invoices", "school_id"),
+            ("student_id", "invoices", "student_id"),
             ("invoice_id", "invoices", "id"),
         }
         actual_paynow_foreign_keys = {
@@ -137,6 +140,7 @@ def run():
                      ON tc.constraint_catalog = ccu.constraint_catalog
                     AND tc.constraint_schema = ccu.constraint_schema
                     AND tc.constraint_name = ccu.constraint_name
+                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
                    WHERE tc.constraint_type = 'FOREIGN KEY'
                      AND tc.table_schema = 'public'
                      AND tc.table_name = 'paynow_attempts'"""
@@ -152,11 +156,13 @@ def run():
         expected_paynow_indexes = {
             "ix_paynow_attempts_school_id", "ix_paynow_attempts_student_id",
             "ix_paynow_attempts_invoice_id", "ix_paynow_attempts_reference",
+            "ux_students_school_id_id", "ux_invoices_school_student_id",
         }
         actual_paynow_indexes = {
             row[0] for row in db.execute(
                 """SELECT indexname FROM pg_indexes
-                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+                   WHERE schemaname = 'public' AND indexname = ANY(%s)""",
+                (list(expected_paynow_indexes),)
             ).fetchall()
         }
         missing_paynow_indexes = expected_paynow_indexes - actual_paynow_indexes
@@ -324,6 +330,7 @@ def run():
                      ON tc.constraint_catalog = ccu.constraint_catalog
                     AND tc.constraint_schema = ccu.constraint_schema
                     AND tc.constraint_name = ccu.constraint_name
+                    AND kcu.position_in_unique_constraint = ccu.ordinal_position
                    WHERE tc.constraint_type = 'FOREIGN KEY'
                      AND tc.table_schema = 'public'
                      AND tc.table_name = 'paynow_attempts'"""
@@ -338,7 +345,8 @@ def run():
         repaired_indexes = {
             row[0] for row in db.execute(
                 """SELECT indexname FROM pg_indexes
-                   WHERE schemaname = 'public' AND tablename = 'paynow_attempts'"""
+                   WHERE schemaname = 'public' AND indexname = ANY(%s)""",
+                (list(expected_paynow_indexes),)
             ).fetchall()
         }
         if not expected_paynow_indexes.issubset(repaired_indexes):
