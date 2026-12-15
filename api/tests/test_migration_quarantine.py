@@ -57,3 +57,11 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_financial_rehearsal_empty_database_guard_includes_sequences():
+    script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
+        encoding="utf-8"
+    )
+    assert "c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')" in script
+    assert "Refusing rehearsal: public schema is not empty" in script
