@@ -844,3 +844,53 @@ def test_school_owner_cannot_allocate_own_student_payment_to_another_schools_inv
     assert db_session.query(Payment).count() == 0
     assert db_session.query(PaymentAllocation).count() == 0
     assert db_session.query(Receipt).count() == 0
+
+
+def test_payment_and_invoice_lists_do_not_leak_foreign_student_records(
+    client, db_session
+):
+    own = School(code="PAYLIST24", name="List Scope Own School")
+    other = School(code="PAYLIST25", name="List Scope Other School")
+    db_session.add_all([own, other])
+    db_session.flush()
+
+    foreign_student = Student(
+        school_id=other.id,
+        student_number="PAY-LIST-FOREIGN",
+        first_name="Foreign",
+        last_name="List",
+        status="active",
+    )
+    db_session.add(foreign_student)
+    db_session.flush()
+    foreign_invoice = Invoice(
+        school_id=other.id,
+        student_id=foreign_student.id,
+        invoice_number="PAY-LIST-FOREIGN-INV",
+        currency="USD",
+        total=25,
+        status="issued",
+    )
+    foreign_payment = Payment(
+        school_id=other.id,
+        student_id=foreign_student.id,
+        amount=10,
+        currency="USD",
+        method="cash",
+    )
+    db_session.add_all([foreign_invoice, foreign_payment])
+    db_session.commit()
+
+    app.dependency_overrides[get_supabase_principal] = lambda: _owner(own.id)
+
+    payment_response = client.get(
+        f"/payments?student_id={foreign_student.id}"
+    )
+    invoice_response = client.get(
+        f"/invoices?student_id={foreign_student.id}"
+    )
+
+    assert payment_response.status_code == 200
+    assert payment_response.json() == []
+    assert invoice_response.status_code == 200
+    assert invoice_response.json() == []
