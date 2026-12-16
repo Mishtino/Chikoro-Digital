@@ -739,3 +739,51 @@ def test_fee_item_rejects_non_ascii_currency_code(client, db_session):
 
     assert response.status_code == 422
     assert db_session.query(FeeItem).count() == 0
+
+
+
+def test_school_owner_cannot_record_payment_for_another_schools_student(
+    client, db_session
+):
+    own = School(code="PAYTENANT1", name="Payment Owner School")
+    other = School(code="PAYTENANT2", name="Payment Foreign School")
+    db_session.add_all([own, other])
+    db_session.flush()
+
+    foreign_student = Student(
+        school_id=other.id,
+        student_number="PAY-FOREIGN-CREATE",
+        first_name="Foreign",
+        last_name="Learner",
+        status="active",
+    )
+    db_session.add(foreign_student)
+    db_session.flush()
+    foreign_invoice = Invoice(
+        school_id=other.id,
+        student_id=foreign_student.id,
+        invoice_number="PAY-FOREIGN-CREATE-INV",
+        currency="USD",
+        total=25,
+        status="issued",
+    )
+    db_session.add(foreign_invoice)
+    db_session.commit()
+
+    app.dependency_overrides[get_supabase_principal] = lambda: _owner(own.id)
+    response = client.post(
+        "/payments",
+        json={
+            "student_id": foreign_student.id,
+            "amount": 10,
+            "currency": "USD",
+            "method": "cash",
+            "invoice_ids": [foreign_invoice.id],
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Student not found"
+    assert db_session.query(Payment).count() == 0
+    assert db_session.query(PaymentAllocation).count() == 0
+    assert db_session.query(Receipt).count() == 0
