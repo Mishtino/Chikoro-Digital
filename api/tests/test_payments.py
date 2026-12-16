@@ -787,3 +787,60 @@ def test_school_owner_cannot_record_payment_for_another_schools_student(
     assert db_session.query(Payment).count() == 0
     assert db_session.query(PaymentAllocation).count() == 0
     assert db_session.query(Receipt).count() == 0
+
+
+
+def test_school_owner_cannot_allocate_own_student_payment_to_another_schools_invoice(
+    client, db_session
+):
+    own = School(code="PAYTENANT3", name="Invoice Scope Own School")
+    other = School(code="PAYTENANT4", name="Invoice Scope Other School")
+    db_session.add_all([own, other])
+    db_session.flush()
+
+    own_student = Student(
+        school_id=own.id,
+        student_number="PAY-OWN-INVOICE-SCOPE",
+        first_name="Own",
+        last_name="Learner",
+        status="active",
+    )
+    foreign_student = Student(
+        school_id=other.id,
+        student_number="PAY-FOREIGN-INVOICE-SCOPE",
+        first_name="Foreign",
+        last_name="Learner",
+        status="active",
+    )
+    db_session.add_all([own_student, foreign_student])
+    db_session.flush()
+    foreign_invoice = Invoice(
+        school_id=other.id,
+        student_id=foreign_student.id,
+        invoice_number="PAY-FOREIGN-INVOICE-SCOPE-INV",
+        currency="USD",
+        total=25,
+        status="issued",
+    )
+    db_session.add(foreign_invoice)
+    db_session.commit()
+
+    app.dependency_overrides[get_supabase_principal] = lambda: _owner(own.id)
+    response = client.post(
+        "/payments",
+        json={
+            "student_id": own_student.id,
+            "amount": 10,
+            "currency": "USD",
+            "method": "cash",
+            "invoice_ids": [foreign_invoice.id],
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "One or more invoices do not belong to this student and school"
+    )
+    assert db_session.query(Payment).count() == 0
+    assert db_session.query(PaymentAllocation).count() == 0
+    assert db_session.query(Receipt).count() == 0
