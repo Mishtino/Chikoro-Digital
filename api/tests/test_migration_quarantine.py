@@ -57,3 +57,17 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_financial_migration_binds_invoice_and_payment_students_to_the_same_school():
+    sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
+        encoding="utf-8"
+    ).lower()
+    assert "join public.students s on s.id = i.student_id" in sql
+    assert "join public.students s on s.id = p.student_id" in sql
+    assert "i.school_id <> s.school_id" in sql
+    assert "p.school_id <> s.school_id" in sql
+    assert "unique (school_id, id)" in sql
+    assert "foreign key (school_id, student_id)" in sql
+    assert "fk_invoice_student_school" in sql
+    assert "fk_payment_student_school" in sql
