@@ -894,3 +894,31 @@ def test_payment_and_invoice_lists_do_not_leak_foreign_student_records(
     assert payment_response.json() == []
     assert invoice_response.status_code == 200
     assert invoice_response.json() == []
+
+
+
+def test_platform_admin_cannot_use_school_scoped_finance_routes(
+    client, db_session
+):
+    school = School(code="PAYPLAT26", name="Platform Scope Protection")
+    db_session.add(school)
+    db_session.commit()
+
+    platform_admin = SupabasePrincipal(
+        auth_user_id=uuid4(),
+        user_id=7002,
+        school_id=school.id,
+        role="admin",
+        is_admin=True,
+    )
+    app.dependency_overrides[get_supabase_principal] = lambda: platform_admin
+
+    payments = client.get(f"/payments?school_id={school.id}")
+    invoices = client.get(f"/invoices?school_id={school.id}")
+
+    assert payments.status_code == 403
+    assert payments.json()["detail"] == "School-scoped access required"
+    assert invoices.status_code == 403
+    assert invoices.json()["detail"] == "School-scoped access required"
+    assert db_session.query(Payment).count() == 0
+    assert db_session.query(Invoice).count() == 0
