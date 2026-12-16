@@ -65,14 +65,14 @@ def run():
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
                 connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20),(90,1,1,2,5)"))
-                connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
-                    VALUES (90,1,3,'BAD-STUDENT',999)"""))
-                connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
-                    VALUES (90,1,3,999)"""))
+                # Cross-school financial rows are no longer valid fixtures: the
+                # proposed composite foreign keys reject them before API/RLS tests.
+                # Keep only valid same-school rows and exercise denial through
+                # the tenant-scoped API below.
                 connection.execute(text("""INSERT INTO public.invoice_lines VALUES
-                    (1,1,1,'School One',100),(2,2,3,'School Two',200),(90,1,3,'BAD-TENANT',999)"""))
+                    (1,1,1,'School One',100),(2,2,3,'School Two',200)"""))
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
-                    VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2'),(90,1,2,'BAD-PAYMENT')"""))
+                    VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2')"""))
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
                 connection.execute(text(f"GRANT SELECT (id,local_user_id,role,school_id,is_active) ON public.profiles TO {role}"))
