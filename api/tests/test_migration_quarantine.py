@@ -178,8 +178,13 @@ def _created_tables_granted_to_browser_roles(sql: str) -> set[str]:
             r"\bTO\s+([^;]+)$", statement.rstrip(";").strip(),
             flags=re.IGNORECASE | re.DOTALL,
         )
-        if grantee_match and re.search(
-            r"\b(?:anon|authenticated|public)\b",
+        # Default table privileges affect newly-created relations; function and
+        # sequence defaults do not grant table access and must not block review.
+        table_default_grant = re.search(
+            r"\\bON\\s+TABLES\\b", statement, flags=re.IGNORECASE
+        )
+        if table_default_grant and grantee_match and re.search(
+            r"\\b(?:anon|authenticated|public)\\b",
             grantee_match.group(1),
             flags=re.IGNORECASE,
         ):
@@ -243,6 +248,19 @@ def test_browser_grant_scanner_ignores_other_schema_default_privileges():
         GRANT SELECT ON TABLES TO PUBLIC;
     """
     assert _created_tables_granted_to_browser_roles(sql) == set()
+
+
+def test_browser_grant_scanner_ignores_non_table_default_privileges():
+    """PUBLIC function/sequence defaults do not grant access to created tables."""
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT USAGE ON SEQUENCES TO authenticated;
+    """
+    assert _created_tables_granted_to_browser_roles(sql) == set()
+
 
 
 def test_browser_grant_scanner_rejects_global_authenticated_default_privileges():
