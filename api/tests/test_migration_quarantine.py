@@ -163,23 +163,23 @@ def _created_tables_granted_to_browser_roles(sql: str) -> set[str]:
     # in the same migration (or by subsequent migrations). Global defaults and
     # defaults scoped to public both affect newly-created public tables.
     for statement in re.findall(
-        r"ALTER\\s+DEFAULT\\s+PRIVILEGES\\b[^;]*;",
+        r"ALTER\s+DEFAULT\s+PRIVILEGES\b[^;]*;",
         sql,
         flags=re.IGNORECASE | re.DOTALL,
     ):
         schema_match = re.search(
-            r"\\bIN\\s+SCHEMA\\s+([a-z_][a-z0-9_]*)",
+            r"\bIN\s+SCHEMA\s+([a-z_][a-z0-9_]*)",
             statement,
             flags=re.IGNORECASE,
         )
         if schema_match and schema_match.group(1).lower() != "public":
             continue
         grantee_match = re.search(
-            r"\\bTO\\s+([^;]+)$", statement.rstrip(";").strip(),
+            r"\bTO\s+([^;]+)$", statement.rstrip(";").strip(),
             flags=re.IGNORECASE | re.DOTALL,
         )
         if grantee_match and re.search(
-            r"\\b(?:anon|authenticated|public)\\b",
+            r"\b(?:anon|authenticated|public)\b",
             grantee_match.group(1),
             flags=re.IGNORECASE,
         ):
