@@ -48,6 +48,18 @@ BEGIN
     END IF;
 
     IF EXISTS (
+        SELECT 1 FROM public.invoices i
+        JOIN public.students s ON s.id = i.student_id
+        WHERE i.school_id <> s.school_id
+    ) OR EXISTS (
+        SELECT 1 FROM public.payments p
+        JOIN public.students s ON s.id = p.student_id
+        WHERE p.school_id <> s.school_id
+    ) THEN
+        RAISE EXCEPTION 'Invoice or payment references a student from another school; resolve before applying this proposal';
+    END IF;
+
+    IF EXISTS (
         SELECT 1
         FROM public.invoices
         WHERE term_id IS NOT NULL
@@ -81,6 +93,9 @@ BEGIN
 END
 $$;
 
+ALTER TABLE public.students
+    ADD CONSTRAINT uq_student_school_id_id UNIQUE (school_id, id);
+
 ALTER TABLE public.invoices
     ADD CONSTRAINT uq_invoice_student_term_per_school
     UNIQUE (school_id, student_id, term_id);
@@ -94,6 +109,14 @@ ALTER TABLE public.invoices
 
 ALTER TABLE public.payments
     ADD CONSTRAINT uq_payment_school_id_id UNIQUE (school_id, id);
+
+ALTER TABLE public.invoices
+    ADD CONSTRAINT fk_invoice_student_school
+    FOREIGN KEY (school_id, student_id) REFERENCES public.students (school_id, id);
+
+ALTER TABLE public.payments
+    ADD CONSTRAINT fk_payment_student_school
+    FOREIGN KEY (school_id, student_id) REFERENCES public.students (school_id, id);
 
 ALTER TABLE public.payment_allocations
     ADD CONSTRAINT uq_payment_allocation_per_invoice
