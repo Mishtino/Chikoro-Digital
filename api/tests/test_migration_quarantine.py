@@ -159,6 +159,32 @@ def _created_tables_granted_to_browser_roles(sql: str) -> set[str]:
             exposed.update(created)
         else:
             exposed.update(created & granted_tables)
+    # Default privileges can silently grant access to tables created later
+    # in the same migration (or by subsequent migrations). Global defaults and
+    # defaults scoped to public both affect newly-created public tables.
+    for statement in re.findall(
+        r"ALTER\s+DEFAULT\s+PRIVILEGES\b[^;]*;",
+        sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        schema_match = re.search(
+            r"\bIN\s+SCHEMA\s+([a-z_][a-z0-9_]*)",
+            statement,
+            flags=re.IGNORECASE,
+        )
+        if schema_match and schema_match.group(1).lower() != "public":
+            continue
+        grantee_match = re.search(
+            r"\bTO\s+([^;]+)$", statement.rstrip(";").strip(),
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if grantee_match and re.search(
+            r"\b(?:anon|authenticated|public)\b",
+            grantee_match.group(1),
+            flags=re.IGNORECASE,
+        ):
+            exposed.update(created)
+
     return exposed
 
 
@@ -196,3 +222,33 @@ def test_browser_grant_scanner_rejects_public_all_tables_grants():
         "school_messages",
         "school_announcements",
     }
+
+
+
+def test_browser_grant_scanner_rejects_public_default_table_privileges():
+    """Default privileges must not expose public tables created by a proposal."""
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        GRANT SELECT ON TABLES TO PUBLIC;
+    """
+    assert _created_tables_granted_to_browser_roles(sql) == {"school_messages"}
+
+
+def test_browser_grant_scanner_ignores_other_schema_default_privileges():
+    """Defaults scoped to a different schema do not grant on new public tables."""
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    ALTER DEFAULT PRIVILEGES IN SCHEMA private
+        GRANT SELECT ON TABLES TO PUBLIC;
+    """
+    assert _created_tables_granted_to_browser_roles(sql) == set()
+
+
+def test_browser_grant_scanner_rejects_global_authenticated_default_privileges():
+    """Global defaults also apply to new tables created by the migration role."""
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO authenticated;
+    """
+    assert _created_tables_granted_to_browser_roles(sql) == {"school_messages"}
