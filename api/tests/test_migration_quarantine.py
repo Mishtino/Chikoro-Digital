@@ -144,7 +144,20 @@ def _created_tables_granted_to_browser_roles(sql: str) -> set[str]:
                 flags=re.IGNORECASE,
             )
         }
-        if re.search(r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE):
+        browser_grant = re.search(
+            r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE
+        )
+        if not browser_grant:
+            continue
+        # PostgreSQL's ALL TABLES grant applies to every table in the schema,
+        # including tables created earlier in this same proposed migration.
+        if re.search(
+            r"\bALL\s+TABLES\s+IN\s+SCHEMA\s+public\b",
+            objects,
+            flags=re.IGNORECASE,
+        ):
+            exposed.update(created)
+        else:
             exposed.update(created & granted_tables)
     return exposed
 
@@ -168,3 +181,18 @@ def test_browser_grant_scanner_rejects_public_role_grants():
     GRANT SELECT ON TABLE public.school_messages TO PUBLIC;
     """
     assert _created_tables_granted_to_browser_roles(sql) == {"school_messages"}
+
+
+def test_browser_grant_scanner_rejects_public_all_tables_grants():
+    """A schema-wide PUBLIC grant exposes every newly-created table in that schema."""
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    CREATE TABLE public.school_announcements (id uuid primary key);
+    REVOKE ALL ON TABLE public.school_messages, public.school_announcements
+        FROM anon, authenticated;
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;
+    """
+    assert _created_tables_granted_to_browser_roles(sql) == {
+        "school_messages",
+        "school_announcements",
+    }
