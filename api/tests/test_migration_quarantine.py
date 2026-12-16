@@ -181,10 +181,10 @@ def _created_tables_granted_to_browser_roles(sql: str) -> set[str]:
         # Default table privileges affect newly-created relations; function and
         # sequence defaults do not grant table access and must not block review.
         table_default_grant = re.search(
-            r"\\bON\\s+TABLES\\b", statement, flags=re.IGNORECASE
+            r"\bON\s+TABLES\b", statement, flags=re.IGNORECASE
         )
         if table_default_grant and grantee_match and re.search(
-            r"\\b(?:anon|authenticated|public)\\b",
+            r"\b(?:anon|authenticated|public)\b",
             grantee_match.group(1),
             flags=re.IGNORECASE,
         ):
