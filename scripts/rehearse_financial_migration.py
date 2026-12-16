@@ -123,6 +123,16 @@ def run():
         # Compare complete FK constraints as ordered column tuples. Flattening
         # composite keys into independent triples loses the constraint boundary
         # and can make a partial relationship look equivalent to the intended one.
+        # The canonical repository schema is the legacy baseline: it has
+        # independent single-column references. The proposed additive staging
+        # migration creates the stronger composite tenant references below.
+        # Keep these contracts separate so the rehearsal proves the migration
+        # actually upgrades the relationships instead of assuming it already did.
+        expected_paynow_baseline_foreign_keys = {
+            ("schools", ("school_id",), ("id",)),
+            ("students", ("student_id",), ("id",)),
+            ("invoices", ("invoice_id",), ("id",)),
+        }
         expected_paynow_foreign_keys = {
             ("schools", ("school_id",), ("id",)),
             ("students", ("school_id", "student_id"), ("school_id", "id")),
@@ -159,11 +169,11 @@ def run():
                    GROUP BY constraint_row.oid, target_relation.relname"""
             ).fetchall()
         }
-        if actual_paynow_foreign_keys != expected_paynow_foreign_keys:
+        if actual_paynow_foreign_keys != expected_paynow_baseline_foreign_keys:
             raise AssertionError(
-                "paynow_attempts foreign-key contract mismatch: "
-                f"missing={expected_paynow_foreign_keys - actual_paynow_foreign_keys}, "
-                f"unexpected={actual_paynow_foreign_keys - expected_paynow_foreign_keys}"
+                "canonical paynow_attempts baseline foreign-key mismatch: "
+                f"missing={expected_paynow_baseline_foreign_keys - actual_paynow_foreign_keys}, "
+                f"unexpected={actual_paynow_foreign_keys - expected_paynow_baseline_foreign_keys}"
             )
 
         expected_paynow_indexes = {
