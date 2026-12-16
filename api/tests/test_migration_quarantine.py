@@ -148,9 +148,46 @@ def test_proposed_tables_are_not_regranted_to_browser_roles():
                 )
             }
             browser_roles = re.search(
-                r"\b(?:anon|authenticated)\b", grantees, flags=re.IGNORECASE
+                r"\b(?:anon|authenticated|public)\b", grantees, flags=re.IGNORECASE
             )
             assert not (created & granted_tables and browser_roles), (
                 f"{migration.name}: proposed tables must not be re-granted "
                 f"to browser roles: {sorted(created & granted_tables)}"
             )
+
+
+
+def test_browser_grant_scanner_rejects_public_role_grants():
+    """PUBLIC grants are inherited by browser users and must fail quarantine."""
+    import re
+
+    sql = """
+    CREATE TABLE public.school_messages (id uuid primary key);
+    REVOKE ALL ON TABLE public.school_messages FROM anon, authenticated;
+    GRANT SELECT ON TABLE public.school_messages TO PUBLIC;
+    """
+    created = {
+        name.lower()
+        for name in re.findall(
+            r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
+            sql,
+            flags=re.IGNORECASE,
+        )
+    }
+    grants = re.findall(
+        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
+        sql,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    assert created == {"school_messages"}
+    assert len(grants) == 1
+    objects, grantees = grants[0]
+    granted_tables = {
+        name.lower()
+        for name in re.findall(
+            r"(?:public\.)?([a-z_][a-z0-9_]*)", objects, flags=re.IGNORECASE
+        )
+    }
+    public_role = re.search(r"\bpublic\b", grantees, flags=re.IGNORECASE)
+    assert created & granted_tables
+    assert public_role
