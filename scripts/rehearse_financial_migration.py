@@ -176,9 +176,13 @@ def run():
                 f"unexpected={actual_paynow_foreign_keys - expected_paynow_baseline_foreign_keys}"
             )
 
+        # The two composite target indexes are created by the proposed
+        # migration, so they must not be required in the canonical baseline.
         expected_paynow_indexes = {
             "ix_paynow_attempts_school_id", "ix_paynow_attempts_student_id",
             "ix_paynow_attempts_invoice_id", "ix_paynow_attempts_reference",
+        }
+        expected_paynow_repaired_indexes = expected_paynow_indexes | {
             "ux_students_school_id_id", "ux_invoices_school_student_id",
         }
         actual_paynow_indexes = {
@@ -388,10 +392,10 @@ def run():
                 (list(expected_paynow_indexes),)
             ).fetchall()
         }
-        if not expected_paynow_indexes.issubset(repaired_indexes):
+        if not expected_paynow_repaired_indexes.issubset(repaired_indexes):
             raise AssertionError(
                 "Paynow staging migration missing indexes: "
-                f"{expected_paynow_indexes - repaired_indexes}"
+                f"{expected_paynow_repaired_indexes - repaired_indexes}"
             )
 
         inserted = db.execute(
