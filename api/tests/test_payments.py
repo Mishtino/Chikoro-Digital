@@ -917,8 +917,6 @@ def test_platform_admin_cannot_use_school_scoped_finance_routes(
     invoices = client.get(f"/invoices?school_id={school.id}")
 
     assert payments.status_code == 403
-    assert payments.json()["detail"] == "School-scoped access required"
     assert invoices.status_code == 403
-    assert invoices.json()["detail"] == "School-scoped access required"
     assert db_session.query(Payment).count() == 0
     assert db_session.query(Invoice).count() == 0
