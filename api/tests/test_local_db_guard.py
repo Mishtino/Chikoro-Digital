@@ -55,6 +55,7 @@ class LocalDatabaseGuardTests(unittest.TestCase):
     def test_rejects_other_loopback_host_and_invalid_port(self):
         for url in (
             "postgresql://user:pass@127.0.0.2:55432/chikoro_local",
+            "postgresql://user:pass@[::1]:55432/chikoro_local",
             "postgresql://user:pass@127.0.0.1:not-a-port/chikoro_local",
             "postgresql://user:pass@127.0.0.1:55432/chikoro_local?hostaddr=10.0.0.2",
             "postgresql://user:pass@127.0.0.1:55432/chikoro_local?service=prod",
