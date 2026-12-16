@@ -57,7 +57,8 @@ def run():
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
             "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school",
             "fk_payment_allocation_invoice_school", "uq_invoice_school_id_id",
-            "uq_payment_school_id_id",
+            "uq_payment_school_id_id", "uq_student_school_id_id",
+            "fk_invoice_student_school", "fk_payment_student_school",
         )
 
         def financial_snapshot():
@@ -83,6 +84,14 @@ def run():
 
         expect_preflight_failure("Cross-school or cross-student")
         db.execute("DELETE FROM payment_allocations WHERE id = 1")
+        # Baseline simple FKs permit these cross-school student references.
+        for table, statement in (
+            ("invoices", "INSERT INTO invoices (id,school_id,student_id,term_id,invoice_number) VALUES (97,1,3,NULL,'CROSS-STUDENT')"),
+            ("payments", "INSERT INTO payments (id,school_id,student_id,amount,reference) VALUES (97,1,3,5,'CROSS-STUDENT')"),
+        ):
+            db.execute(statement)
+            expect_preflight_failure("Invoice or payment references a student from another school")
+            db.execute(f"DELETE FROM public.{table} WHERE id = 97")
         # Each case has its own valid IDs, so the intended preflight rather
         # than an unrelated primary-key violation is what must reject it.
         cases = (
@@ -128,6 +137,8 @@ def run():
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
             ("cross-school payment", "fk_payment_allocation_payment_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
             ("cross-school invoice", "fk_payment_allocation_invoice_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school invoice student", "fk_invoice_student_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (14, 1, 3, NULL, 'CROSS-STUDENT')"),
+            ("cross-school payment student", "fk_payment_student_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (15, 1, 3, 5, 'CROSS-STUDENT')"),
         )
         for label, constraint, sql in rejected:
             try:
