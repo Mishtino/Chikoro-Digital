@@ -169,13 +169,13 @@ def test_browser_grant_scanner_rejects_public_role_grants():
     created = {
         name.lower()
         for name in re.findall(
-            r"CREATE\\s+TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?\\s+(?:public\\.)?([a-z_][a-z0-9_]*)",
+            r"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?([a-z_][a-z0-9_]*)",
             sql,
             flags=re.IGNORECASE,
         )
     }
     grants = re.findall(
-        r"GRANT\\s+.+?\\s+ON\\s+(?:TABLE\\s+)?(.*?)\\s+TO\\s+([^;]+);",
+        r"GRANT\s+.+?\s+ON\s+(?:TABLE\s+)?(.*?)\s+TO\s+([^;]+);",
         sql,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -185,9 +185,9 @@ def test_browser_grant_scanner_rejects_public_role_grants():
     granted_tables = {
         name.lower()
         for name in re.findall(
-            r"(?:public\\.)?([a-z_][a-z0-9_]*)", objects, flags=re.IGNORECASE
+            r"(?:public\.)?([a-z_][a-z0-9_]*)", objects, flags=re.IGNORECASE
         )
     }
-    public_role = re.search(r"\\bpublic\\b", grantees, flags=re.IGNORECASE)
+    public_role = re.search(r"\bpublic\b", grantees, flags=re.IGNORECASE)
     assert created & granted_tables
     assert public_role
