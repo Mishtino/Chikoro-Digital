@@ -123,6 +123,27 @@ def run():
                     "Finance rehearsal role unexpectedly owns public relations: "
                     f"{owned_relations}"
                 )
+                # The rehearsal principal is deliberately read-only. Verify actual
+                # PostgreSQL enforcement for every table-level mutation class, not only
+                # UPDATE, and keep each expected denial isolated by a savepoint.
+                for statement in (
+                    """INSERT INTO public.users
+                       (id,email,password_hash,full_name,role,school_id,is_admin)
+                       VALUES (999,'forbidden@example.invalid','synthetic','Forbidden','student',1,false)""",
+                    "UPDATE public.users SET full_name='Forbidden' WHERE id=999",
+                    "DELETE FROM public.users WHERE id=999",
+                    "TRUNCATE TABLE public.users",
+                ):
+                    try:
+                        with connection.begin_nested():
+                            connection.execute(text(statement))
+                    except DBAPIError as exc:
+                        assert getattr(exc.orig, "sqlstate", None) == "42501", str(exc)
+                    else:
+                        raise AssertionError(
+                            f"Finance rehearsal role unexpectedly performed DML: {statement}"
+                        )
+
                 # Verify PostgreSQL itself rejects object creation and table alteration,
                 # not only that the corresponding privilege catalog checks are false.
                 for statement in (
