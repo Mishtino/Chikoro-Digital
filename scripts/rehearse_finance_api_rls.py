@@ -163,6 +163,17 @@ def run():
                             f"Finance rehearsal role unexpectedly read unapproved data: {statement}"
                         )
 
+                # Check the privilege catalog as well as executing SELECTs. This
+                # catches accidental column grants even if a future fixture is empty.
+                for column in ("email", "full_name", "password_hash"):
+                    assert not connection.scalar(
+                        text("SELECT has_column_privilege(current_user, 'public.users', :column, 'SELECT')"),
+                        {"column": column},
+                    ), f"Finance rehearsal role unexpectedly has SELECT privilege on users.{column}"
+                assert not connection.scalar(
+                    text("SELECT has_table_privilege(current_user, 'public.schools', 'SELECT')")
+                ), "Finance rehearsal role unexpectedly has table-level SELECT on schools"
+
                 # Student IDs are granted narrowly because finance RLS policies use
                 # them to validate invoice/payment ownership. That grant must never
                 # become an unscoped directory read: without tenant context it returns
