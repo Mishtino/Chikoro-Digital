@@ -65,10 +65,22 @@ def run():
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
                 connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20),(90,1,1,2,5)"))
-                connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
-                    VALUES (90,1,3,'BAD-STUDENT',999)"""))
-                connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
-                    VALUES (90,1,3,999)"""))
+                # The financial migration now installs composite (school_id, student_id)
+                # foreign keys. Prove these corrupt references are rejected rather than
+                # inserting impossible rows that would invalidate the API fixture database.
+                for statement in (
+                    """INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
+                       VALUES (90,1,3,'BAD-STUDENT',999)""",
+                    """INSERT INTO public.payments (id,school_id,student_id,amount)
+                       VALUES (90,1,3,999)""",
+                ):
+                    try:
+                        with connection.begin_nested():
+                            connection.execute(text(statement))
+                    except DBAPIError as exc:
+                        assert getattr(exc.orig, "sqlstate", None) == "23503", str(exc)
+                    else:
+                        raise AssertionError("Cross-school student reference unexpectedly inserted")
                 connection.execute(text("""INSERT INTO public.invoice_lines VALUES
                     (1,1,1,'School One',100),(2,2,3,'School Two',200),(90,1,3,'BAD-TENANT',999)"""))
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
