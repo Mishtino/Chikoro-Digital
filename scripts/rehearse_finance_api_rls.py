@@ -249,7 +249,12 @@ def run():
                         'pg_monitor',
                         'pg_read_all_settings',
                         'pg_read_all_stats',
-                        'pg_signal_backend'
+                        'pg_stat_scan_tables',
+                        'pg_signal_backend',
+                        'pg_checkpoint',
+                        'pg_maintain',
+                        'pg_use_reserved_connections',
+                        'pg_create_subscription'
                     )
                       AND pg_has_role(current_user, r.oid, 'MEMBER')
                     ORDER BY r.rolname
