@@ -144,6 +144,23 @@ def run():
                             f"Finance rehearsal role unexpectedly performed DML: {statement}"
                         )
 
+                # The finance role is intentionally allow-listed to identity columns and
+                # approved financial read views/tables. Catch accidental broad grants:
+                # it must not read school directory data or user email addresses.
+                for statement in (
+                    "SELECT id FROM public.schools LIMIT 1",
+                    "SELECT email FROM public.users LIMIT 1",
+                ):
+                    try:
+                        with connection.begin_nested():
+                            connection.execute(text(statement)).all()
+                    except DBAPIError as exc:
+                        assert getattr(exc.orig, "sqlstate", None) == "42501", str(exc)
+                    else:
+                        raise AssertionError(
+                            f"Finance rehearsal role unexpectedly read unapproved data: {statement}"
+                        )
+
                 # Verify PostgreSQL itself rejects object creation and table alteration,
                 # not only that the corresponding privilege catalog checks are false.
                 for statement in (
