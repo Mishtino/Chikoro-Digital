@@ -100,6 +100,17 @@ def run():
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
                 assert connection.scalar(text("SELECT current_user")) == role
                 assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False,False)
+                privileged_memberships = connection.execute(text("""
+                    SELECT r.rolname
+                    FROM pg_roles r
+                    WHERE (r.rolsuper OR r.rolbypassrls)
+                      AND pg_has_role(current_user, r.oid, 'MEMBER')
+                    ORDER BY r.rolname
+                """)).scalars().all()
+                assert privileged_memberships == [], (
+                    "Finance rehearsal role is a member of privileged roles: "
+                    f"{privileged_memberships}"
+                )
 
                 def db_dependency():
                     with TenantContextSession(bind=connection, join_transaction_mode="create_savepoint") as db:
