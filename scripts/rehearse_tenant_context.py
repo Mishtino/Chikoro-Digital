@@ -64,7 +64,9 @@ def run():
                 assert session.scalar(text("SELECT current_user")) == role
                 pid = session.scalar(text("SELECT pg_backend_pid()"))
                 session.rollback()
-                session.bind_tenant_context(first)
+                session.begin_identity_resolution(first.auth_user_id)
+                with session.begin():
+                    session.complete_identity_resolution(first)
                 assert visible(session) == [1]
                 session.commit()
                 assert visible(session) == [1], "Context lost after commit"
@@ -101,11 +103,20 @@ def run():
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
 
             with TenantContextSession(engine) as session:
-                session.bind_tenant_context(second)
+                session.begin_identity_resolution(second.auth_user_id)
+                with session.begin():
+                    session.complete_identity_resolution(second)
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
                 session.rollback()
-                session.bind_tenant_context(TenantContext(UUID(int=3), 3, None, "vortex_admin"))
+
+            # A second principal must use a fresh Session: verified identity is
+            # intentionally single-use and cannot be rebound after rollback.
+            third = TenantContext(UUID(int=3), 3, None, "vortex_admin")
+            with TenantContextSession(engine) as session:
+                session.begin_identity_resolution(third.auth_user_id)
+                with session.begin():
+                    session.complete_identity_resolution(third)
                 assert visible(session) == [], "Tenant-free principal gained implicit access"
                 assert session.scalar(text("SELECT current_setting('app.is_platform_admin')")) == "false"
                 assert session.scalar(text("SELECT current_setting('request.jwt.claim.sub')")) == str(UUID(int=3))
