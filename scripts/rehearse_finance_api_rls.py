@@ -123,6 +123,23 @@ def run():
                     "Finance rehearsal role unexpectedly owns public relations: "
                     f"{owned_relations}"
                 )
+                # Verify PostgreSQL itself rejects object creation and table alteration,
+                # not only that the corresponding privilege catalog checks are false.
+                for statement in (
+                    "CREATE TABLE public.finance_rehearsal_forbidden_ddl (id integer)",
+                    "CREATE SCHEMA finance_rehearsal_forbidden_schema",
+                    "ALTER TABLE public.users ADD COLUMN finance_rehearsal_forbidden integer",
+                ):
+                    try:
+                        with connection.begin_nested():
+                            connection.execute(text(statement))
+                    except DBAPIError as exc:
+                        assert getattr(exc.orig, "sqlstate", None) == "42501", str(exc)
+                    else:
+                        raise AssertionError(
+                            f"Finance rehearsal role unexpectedly executed DDL: {statement}"
+                        )
+
                 privileged_memberships = connection.execute(text("""
                     SELECT r.rolname
                     FROM pg_roles r
