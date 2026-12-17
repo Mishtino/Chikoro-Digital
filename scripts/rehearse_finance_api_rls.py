@@ -150,7 +150,6 @@ def run():
                 for statement in (
                     "SELECT id FROM public.schools LIMIT 1",
                     "SELECT email FROM public.users LIMIT 1",
-                    "SELECT id FROM public.students LIMIT 1",
                 ):
                     try:
                         with connection.begin_nested():
@@ -161,6 +160,37 @@ def run():
                         raise AssertionError(
                             f"Finance rehearsal role unexpectedly read unapproved data: {statement}"
                         )
+
+                # Student IDs are granted narrowly because finance RLS policies use
+                # them to validate invoice/payment ownership. That grant must never
+                # become an unscoped directory read: without tenant context it returns
+                # no rows, and with context it returns only that school's learners.
+                assert connection.execute(
+                    text("SELECT id FROM public.students ORDER BY id")
+                ).scalars().all() == []
+                for school_id, user_id, expected_student_ids in (
+                    (1, 1, [1, 2]),
+                    (2, 2, [3]),
+                ):
+                    claims = {
+                        "app.school_id": str(school_id),
+                        "app.role": "bursar",
+                        "app.local_user_id": str(user_id),
+                        "request.jwt.claim.sub": str(UUID(int=user_id)),
+                        "app.is_platform_admin": "false",
+                        "app.request_kind": "ordinary",
+                    }
+                    for setting, value in claims.items():
+                        connection.execute(
+                            text("SELECT set_config(:setting, :value, true)"),
+                            {"setting": setting, "value": value},
+                        )
+                    actual_student_ids = connection.execute(
+                        text("SELECT id FROM public.students ORDER BY id")
+                    ).scalars().all()
+                    assert actual_student_ids == expected_student_ids, (
+                        school_id, actual_student_ids, expected_student_ids
+                    )
 
                 # Verify PostgreSQL itself rejects object creation and table alteration,
                 # not only that the corresponding privilege catalog checks are false.
