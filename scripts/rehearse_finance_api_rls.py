@@ -101,10 +101,10 @@ def run():
                 assert connection.scalar(text("SELECT current_user")) == role
                 role_attributes = connection.execute(text("""
                     SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole,
-                           rolreplication, rolcanlogin
+                           rolreplication, rolcanlogin, rolinherit
                     FROM pg_roles WHERE rolname=current_user
                 """)).one()
-                assert tuple(role_attributes) == (False, False, False, False, False, False), role_attributes
+                assert tuple(role_attributes) == (False, False, False, False, False, False, False), role_attributes
                 assert not connection.scalar(text(
                     "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
                 )), "Finance rehearsal role unexpectedly has CREATE on public schema"
