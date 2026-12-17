@@ -150,6 +150,7 @@ def run():
                 for statement in (
                     "SELECT id FROM public.schools LIMIT 1",
                     "SELECT email FROM public.users LIMIT 1",
+                    "SELECT password_hash FROM public.users LIMIT 1",
                 ):
                     try:
                         with connection.begin_nested():
