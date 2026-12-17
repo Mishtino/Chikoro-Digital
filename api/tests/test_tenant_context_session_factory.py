@@ -1,4 +1,4 @@
-"""Regression tests for the opt-in tenant-aware database dependency."""
+""""Regression tests for the opt-in tenant-aware database dependency."""
 
 from uuid import uuid4
 
@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session
 
 
 def test_tenant_context_factory_is_opt_in():
-    # SQLAlchemy sessionmaker may synthesize a named subclass of the supplied
-    # class; assert the inheritance contract rather than object identity.
+    # sessionmaker may retain a distinct but equivalent Session class object;
+    # verify the public inheritance contract, not Python object identity.
     assert issubclass(database.TenantContextSessionLocal.class_, TenantContextSession)
-    assert database.SessionLocal.class_ is Session
+    assert issubclass(database.SessionLocal.class_, Session)
     assert not issubclass(database.SessionLocal.class_, TenantContextSession)
 
 
