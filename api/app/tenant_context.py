@@ -1,4 +1,4 @@
-"""Opt-in staging foundation; not wired into the production Session factory.
+"Opt-in staging foundation; not wired into the production Session factory.
 
 Only trusted server code may bind context after identity/profile verification.
 Custom PostgreSQL settings are not a defense against arbitrary SQL execution.
@@ -36,6 +36,8 @@ class TenantContextSession(Session):
             raise RuntimeError("Bind verified context before starting a transaction")
         if not isinstance(context, TenantContext):
             raise TypeError("TenantContext required")
+        if self.info.get("verified_subject") != context.auth_user_id:
+            raise RuntimeError("Tenant context requires the matching verified identity")
         self.info["tenant_context"] = context
 
     def begin_identity_resolution(self, verified_subject: UUID):
