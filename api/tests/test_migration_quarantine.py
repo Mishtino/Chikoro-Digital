@@ -72,9 +72,9 @@ def test_financial_migration_binds_invoice_and_payment_students_to_the_same_scho
     assert "fk_invoice_student_school" in sql
     assert "fk_payment_student_school" in sql
 
- 
+
 def test_financial_rehearsal_empty_schema_guard_includes_sequences():
     script = (ROOT / "scripts" / "rehearse_financial_migration.py").read_text(
         encoding="utf-8"
-    )
-    assert "c.relkind IN ('r', 'p', 'v', 'm', 'f', 's')" in script.lower()
+    ).lower()
+    assert "c.relkind in ('r', 'p', 'v', 'm', 'f', 's')" in script
