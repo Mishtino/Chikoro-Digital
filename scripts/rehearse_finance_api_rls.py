@@ -99,7 +99,30 @@ def run():
                 install_finance_read_policies(connection, role)
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
                 assert connection.scalar(text("SELECT current_user")) == role
-                assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False,False)
+                role_attributes = connection.execute(text("""
+                    SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole,
+                           rolreplication, rolcanlogin
+                    FROM pg_roles WHERE rolname=current_user
+                """)).one()
+                assert tuple(role_attributes) == (False, False, False, False, False, False), role_attributes
+                assert not connection.scalar(text(
+                    "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
+                )), "Finance rehearsal role unexpectedly has CREATE on public schema"
+                assert not connection.scalar(text(
+                    "SELECT has_database_privilege(current_user, current_database(), 'CREATE')"
+                )), "Finance rehearsal role unexpectedly has CREATE on its database"
+                owned_relations = connection.execute(text("""
+                    SELECT c.relname
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid=c.relnamespace
+                    WHERE n.nspname='public'
+                      AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+                    ORDER BY c.relname
+                """)).scalars().all()
+                assert owned_relations == [], (
+                    "Finance rehearsal role unexpectedly owns public relations: "
+                    f"{owned_relations}"
+                )
                 privileged_memberships = connection.execute(text("""
                     SELECT r.rolname
                     FROM pg_roles r
