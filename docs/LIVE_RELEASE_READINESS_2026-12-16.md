@@ -9,7 +9,8 @@
 - PR #171 remains open and draft; its proposed same-school student composite foreign keys are not merged.
 - PR #172 remains open and draft; its finance API rehearsal fixture correction is not merged.
 - PR #173 remains open and draft; its CI API job failed during container initialization before checkout, dependency installation, tests or database rehearsals. Both frontend builds passed. This is an infrastructure failure, not a test failure.
-- PR #2 and #3 have no submitted reviews or inline review threads in the current review query.
+- PR #174 remains open and draft; its production role/grant audit documentation has a successful API workflow run: https://github.com/Mishtino/Chikoro-Digital/actions/runs/49926283707.
+- PR #2 and #3 have no submitted reviews in the current review query. Their Vercel comments are deployment status comments, not code reviews.
 - PR #172 head `2343cda96969ea9241339adf3d1382c5c8307ba7` has a completed successful Actions run: https://github.com/Mishtino/Chikoro-Digital/actions/runs/49879092468. API tests, identity PostgreSQL rehearsal, financial PostgreSQL 17 rehearsal, finance API/RLS rehearsal, tenant-context/RLS rehearsal, and both frontend builds passed.
 
 ## Supabase environments
@@ -48,6 +49,14 @@ Read-only queries against `pg_roles`, `pg_auth_members`, `information_schema.rol
 
 **Important limitation:** this audit does not identify the credential or database role actually used by the live Render process. Render environment-variable values were not read. The application runtime identity must be established through a safe, non-secret runtime diagnostic or deployment configuration review before claiming that a dedicated non-BYPASSRLS role is in use. Do not print credentials or change runtime credentials as part of this audit.
 
+### Application wiring finding — 17 December 2026
+
+The inspected feature-branch source `api/app/database.py` creates the normal application engine from `settings.database_url` and exposes a plain SQLAlchemy `SessionLocal`. It does not configure `TenantContextSession` as the application session class.
+
+The inspected `api/app/tenant_context.py` explicitly describes itself as an opt-in staging foundation and says it is not wired into the production Session factory. The CI rehearsal `scripts/rehearse_tenant_context.py` creates a synthetic NOLOGIN/NOBYPASSRLS role and temporary schema on guarded loopback PostgreSQL; it proves session-context mechanics in that synthetic environment only.
+
+**Release implication:** the successful tenant-context rehearsal does not prove that live FastAPI requests set transaction-local tenant context or execute under a non-bypass role. Do not describe production financial RLS tenant isolation as enforced until the application Session factory, runtime database identity, role grants, and connection-pool transaction boundaries are integrated and verified together. This is a release blocker, not authorization to wire it into production without a reviewed change.
+
 The Paynow table and migration-ledger differences remain blockers for the financial staging rehearsal. The candidate migration must be reviewed against the live production definition and repository migration history before staging application. This snapshot does not authorize applying it.
 
 ## Render production API
@@ -67,14 +76,14 @@ Because Render auto-deploys from `main`, do not push unapproved work to `main`. 
 
 ## Vercel
 
-Vercel returned READY preview deployments for PR #172 commit `2343cda96969ea9241339adf3d1382c5c8307ba7` in both the school and admin projects. PR #173's documentation branch also has READY preview deployments. These records have no production target and must not be described as production releases.
+Vercel's latest deployment records show READY previews for PR #172 commit `2343cda96969ea9241339adf3d1382c5c8307ba7`, PR #173 documentation commit `2d122823c1fe9af970689205f3796604e44fe803`, and PR #174 audit commit `7b596a6c2e8146986781971424499925b98923ee` in both school and admin projects. These records have no production target and must not be described as production releases.
 
 ## Required next actions
 
 1. Complete review of the production `paynow_attempts` definition and reconcile the staging baseline migration without fabricating ledger rows.
 2. Rehearse the proposed financial migration against a disposable PostgreSQL 17 database, including preflight failures, idempotency and rollback.
 3. Establish which database role the Render API actually uses without exposing credentials; verify `BYPASSRLS = false`, no elevated role membership, and least-privilege grants for that runtime.
-4. Do not use `service_role` or `postgres` as proof of tenant isolation: both bypass RLS. Design and rehearse a dedicated API role plus transaction-local tenant context, including connection-pool reuse, commit/rollback boundaries and negative cross-school reads/writes.
+4. Integrate verified tenant context into the actual application Session lifecycle only after a dedicated non-bypass role and transaction-local context design are reviewed; test connection-pool reuse, commit/rollback boundaries and negative cross-school reads/writes.
 5. Restrict Render network access through a separately reviewed settings change.
 6. Resolve the production leaked-password-protection finding through a reviewed Auth configuration change.
 7. Complete classroom provider authentication and join-token/callback security before classroom release.
