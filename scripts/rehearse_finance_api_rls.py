@@ -234,6 +234,31 @@ def run():
                     f"{privileged_memberships}"
                 )
 
+                # NOINHERIT is not a substitute for denying membership: a member
+                # may still SET ROLE. Reject PostgreSQL's broad built-in data,
+                # server-file, monitoring and execution roles explicitly.
+                elevated_memberships = connection.execute(text("""
+                    SELECT r.rolname
+                    FROM pg_roles r
+                    WHERE r.rolname IN (
+                        'pg_read_all_data',
+                        'pg_write_all_data',
+                        'pg_read_server_files',
+                        'pg_write_server_files',
+                        'pg_execute_server_program',
+                        'pg_monitor',
+                        'pg_read_all_settings',
+                        'pg_read_all_stats',
+                        'pg_signal_backend'
+                    )
+                      AND pg_has_role(current_user, r.oid, 'MEMBER')
+                    ORDER BY r.rolname
+                """)).scalars().all()
+                assert elevated_memberships == [], (
+                    "Finance rehearsal role can SET ROLE to elevated PostgreSQL "
+                    f"built-ins: {elevated_memberships}"
+                )
+
                 def db_dependency():
                     with TenantContextSession(bind=connection, join_transaction_mode="create_savepoint") as db:
                         yield db
