@@ -109,7 +109,11 @@ def run():
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
                 session.rollback()
-                third = TenantContext(UUID(int=3), 3, None, "vortex_admin")
+
+            # A second principal must use a fresh Session: verified identity is
+            # intentionally single-use and cannot be rebound after rollback.
+            third = TenantContext(UUID(int=3), 3, None, "vortex_admin")
+            with TenantContextSession(engine) as session:
                 session.begin_identity_resolution(third.auth_user_id)
                 with session.begin():
                     session.complete_identity_resolution(third)
