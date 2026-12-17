@@ -1,4 +1,4 @@
-"Opt-in staging foundation; not wired into the production Session factory.
+"""Opt-in staging foundation; not wired into the production Session factory.
 
 Only trusted server code may bind context after identity/profile verification.
 Custom PostgreSQL settings are not a defense against arbitrary SQL execution.
