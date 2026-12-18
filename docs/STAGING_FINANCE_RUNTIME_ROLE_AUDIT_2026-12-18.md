@@ -54,3 +54,24 @@ The selected-table policy query returned no rows in `pg_policies`. Supabase's se
 - The existing repository security posture notes describe the earlier privileged `postgres` application connection; this audit refreshes the staging role and selected-table grant evidence.
 
 **Decision: staging runtime least-privilege gate NOT PASSED. Production remains HOLD.**
+
+
+## Additional role-membership verification — 18 December 2026, 08:57 CAT
+
+A second read-only query joined `pg_auth_members` to `pg_roles` and selected memberships whose granted role is superuser or has `BYPASSRLS`.
+
+The same three edges were returned in both staging and production:
+
+| Member role | Granted role | Granted role BYPASSRLS | Admin option |
+|---|---|---:|---:|
+| `authenticator` | `service_role` | yes | no |
+| `postgres` | `service_role` | yes | yes |
+| `supabase_realtime_admin` | `service_role` | yes | no |
+
+Neither project returned a direct membership in a superuser role from this filtered query. The returned membership edges nevertheless matter: `authenticator` is a member of the built-in `service_role`, which carries `BYPASSRLS`. This is a Supabase platform role relationship and does not prove that the Chikoro FastAPI process connects as `authenticator` or assumes `service_role`.
+
+The runtime guard's membership test is deliberately conservative: it rejects any application connection role that is a member (including a non-inheriting path usable via `SET ROLE`) of a role marked superuser or `BYPASSRLS`. This behavior must be validated against the actual connection identity and the exact role arrangement selected for the application; do not weaken the guard to accommodate a platform connection without understanding its effective role.
+
+The selected financial-table grant query also reconfirmed that `postgres` and `service_role` have all table privileges on the seven inspected financial/learner tables (`invoices`, `invoice_lines`, `payments`, `payment_allocations`, `receipts`, `students`, and `paynow_attempts` where present). No direct grants to `anon` or `authenticated` were returned for those tables. This does not rule out inherited grants, function execution, owner access, or other API paths; the proposed runtime role must be tested with effective privileges, not only direct grant rows.
+
+**Updated decision:** staging and production expose the same Supabase platform membership edge from `authenticator` to `service_role`. This reinforces that the API's database connection must use a dedicated restricted identity and must not be confused with the Supabase PostgREST authenticator role. Actual Render connection identity remains unverified. No role, grant, migration, setting, or data was changed.
