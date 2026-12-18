@@ -29,14 +29,22 @@ def run():
     suffix = uuid4().hex
     schema = "rls_rehearsal_" + suffix
     role = "rls_runtime_" + suffix
+    owner_role = "rls_owner_" + suffix
     engine = None
     with psycopg.connect(url, autocommit=True) as admin:
         # Commit setup atomically so a failed setup leaves no partial objects.
         with admin.transaction():
             admin.execute(sql.SQL("CREATE ROLE {} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(role)))
+            admin.execute(sql.SQL("CREATE ROLE {} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(owner_role)))
             admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
             admin.execute(sql.SQL("CREATE TABLE {}.records (id int PRIMARY KEY, school_id int NOT NULL, note text NOT NULL)").format(sql.Identifier(schema)))
             admin.execute(sql.SQL("INSERT INTO {}.records VALUES (1,1,'one'),(2,2,'two')").format(sql.Identifier(schema)))
+            admin.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(owner_role)))
+            admin.execute(sql.SQL("CREATE TABLE {}.owner_probe (id int PRIMARY KEY, note text NOT NULL)").format(sql.Identifier(schema)))
+            admin.execute(sql.SQL("INSERT INTO {}.owner_probe VALUES (1,'owner-row-one'),(2,'owner-row-two')").format(sql.Identifier(schema)))
+            admin.execute(sql.SQL("ALTER TABLE {}.owner_probe OWNER TO {}").format(sql.Identifier(schema), sql.Identifier(owner_role)))
+            admin.execute(sql.SQL("ALTER TABLE {}.owner_probe ENABLE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
+            admin.execute(sql.SQL("ALTER TABLE {}.owner_probe FORCE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
             admin.execute(sql.SQL("ALTER TABLE {}.records ENABLE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
             admin.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), sql.Identifier(role)))
             admin.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE,DELETE ON {}.records TO {}").format(sql.Identifier(schema), sql.Identifier(role)))
@@ -112,12 +120,34 @@ def run():
             with TenantContextSession(engine) as session:
                 assert visible(session) == [], "Pooled connection leaked a previous identity"
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
-            print("PASS: non-bypass RLS context, cross-school CRUD denial, commit/rollback/exception recovery, Session close and pooled connection reuse")
+
+            # Prove FORCE RLS applies to a non-superuser table owner. Without
+            # FORCE, PostgreSQL table owners bypass policies; with FORCE and
+            # no policy, the same owner must see zero rows (default deny).
+            owner_table = schema + ".owner_probe"
+            with psycopg.connect(url, options=f"-c role={owner_role}") as owner_db:
+                assert owner_db.execute("SELECT current_user").fetchone()[0] == owner_role
+                assert owner_db.execute(f"SELECT count(*) FROM {owner_table}").fetchone()[0] == 0, (
+                    "FORCE RLS did not deny table-owner reads without a policy"
+                )
+                owner_db.commit()
+                admin.execute(sql.SQL("ALTER TABLE {}.owner_probe NO FORCE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
+                assert owner_db.execute(f"SELECT count(*) FROM {owner_table}").fetchone()[0] == 2, (
+                    "Control check failed: table owner should bypass RLS when FORCE is disabled"
+                )
+                owner_db.commit()
+                admin.execute(sql.SQL("ALTER TABLE {}.owner_probe FORCE ROW LEVEL SECURITY").format(sql.Identifier(schema)))
+                assert owner_db.execute(f"SELECT count(*) FROM {owner_table}").fetchone()[0] == 0, (
+                    "Re-enabling FORCE RLS did not restore default-deny behavior"
+                )
+                owner_db.commit()
+            print("PASS: non-bypass RLS context, table-owner FORCE RLS default-deny, cross-school CRUD denial, commit/rollback/exception recovery, Session close and pooled connection reuse")
         finally:
             if engine is not None:
                 engine.dispose()
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
             admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+            admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(owner_role)))
 
 
 if __name__ == "__main__":
