@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
+from app.database_security import verify_runtime_database_role
 from app.routers import auth, schools, users, students, fees, payments, portal, paynow, results, notifications, platform_audit, platform_access, platform_staff, school_staff, school_admin, attendance, timetable, classes, parent_teacher, homework
 
 logger = logging.getLogger("chikoro.security")
@@ -14,21 +15,21 @@ logger = logging.getLogger("chikoro.security")
 # Do not run metadata.create_all() at application startup.
 
 
-# Record the effective DB role without exposing DATABASE_URL or credentials.
-# This lets operators verify whether the application connection bypasses RLS.
+# Verify the effective database role without logging credentials.
+# A production process must not start when this security check fails.
 try:
     with engine.connect() as connection:
-        role = connection.execute(text("""
-            select current_user,
-                   coalesce((select rolsuper from pg_roles where rolname = current_user), false),
-                   coalesce((select rolbypassrls from pg_roles where rolname = current_user), false)
-        """)).one()
+        role = verify_runtime_database_role(connection)
         logger.warning(
             "database_role_check user=%s superuser=%s bypass_rls=%s",
             role[0], role[1], role[2],
         )
-except Exception:
+except Exception as exc:
     logger.exception("database_role_check_failed")
+    if settings.env.strip().lower() == "production":
+        raise RuntimeError(
+            "Production database role preflight failed; refusing startup"
+        ) from exc
 
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
