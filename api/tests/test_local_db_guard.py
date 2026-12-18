@@ -13,6 +13,20 @@ class LocalDatabaseGuardTests(unittest.TestCase):
         )
         self.assertTrue(ok)
 
+    def test_accepts_explicit_isolated_financial_rehearsal_target(self):
+        ok, _ = validate_database_url(
+            "postgresql://chikoro_rehearsal:rehearsal_only_change_me@127.0.0.1:55433/chikoro_rehearsal",
+            allowed_port=55433,
+            allowed_database="chikoro_rehearsal",
+        )
+        self.assertTrue(ok)
+
+    def test_default_guard_still_rejects_financial_rehearsal_port(self):
+        ok, _ = validate_database_url(
+            "postgresql://user:pass@127.0.0.1:55433/chikoro_rehearsal"
+        )
+        self.assertFalse(ok)
+
     def test_rejects_missing_url(self):
         ok, _ = validate_database_url("")
         self.assertFalse(ok)
