@@ -1,8 +1,9 @@
 """Read-only preflight comparing repository Supabase migrations with an exported ledger.
 
 This tool never connects to a database and never applies or changes migrations.
-Pass a JSON export shaped as {"migrations": [{"version": "...", "name": "..."}]}.
-A staging-only baseline absent from the repository must be explicitly allowlisted.
+Pass JSON shaped as {"migrations": [{"version": "...", "name": "..."}]}.
+Environment-specific baseline versions must be allowlisted, and restamped
+versions must be explicitly mapped to their repository migration versions.
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ def audit_migration_ledger(
     repository_root: Path,
     applied_migrations: list[dict[str, Any] | str],
     allowed_baseline_versions: tuple[str, ...] | list[str] = (),
+    version_aliases: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     repository_versions = discover_repository_versions(repository_root)
     applied_versions: list[str] = []
@@ -54,26 +56,54 @@ def audit_migration_ledger(
         applied_versions.append(_validated_version(value))
 
     allowed = {_validated_version(version) for version in allowed_baseline_versions}
+    aliases = {
+        _validated_version(source): _validated_version(target)
+        for source, target in (version_aliases or {}).items()
+    }
+    repository_set = set(repository_versions)
+    if any(target not in repository_set for target in aliases.values()):
+        raise ValueError("Every version mapping target must exist in repository migrations.")
+    if set(aliases) & allowed:
+        raise ValueError("A version cannot be both mapped and allowlisted as a baseline.")
+
     duplicate_applied = sorted(
         version for version, count in Counter(applied_versions).items() if count > 1
     )
-    repository_set = set(repository_versions)
     applied_set = set(applied_versions)
-    unknown_applied = sorted(applied_set - repository_set - allowed)
-    pending_repository = sorted(repository_set - applied_set)
-    out_of_order = applied_versions != sorted(applied_versions)
+    unused_mappings = sorted(set(aliases) - applied_set)
+    unknown_applied = sorted(applied_set - repository_set - allowed - set(aliases))
+    canonical_applied = [
+        aliases.get(version, version)
+        for version in applied_versions
+        if version not in allowed and (version in repository_set or version in aliases)
+    ]
+    duplicate_canonical = sorted(
+        version for version, count in Counter(canonical_applied).items() if count > 1
+    )
+    pending_repository = sorted(repository_set - set(canonical_applied))
+    out_of_order = canonical_applied != sorted(canonical_applied)
 
     return {
         "clean": not (
-            duplicate_applied or unknown_applied or pending_repository or out_of_order
+            duplicate_applied
+            or duplicate_canonical
+            or unknown_applied
+            or pending_repository
+            or unused_mappings
+            or out_of_order
         ),
         "repository_versions": sorted(repository_versions),
         "applied_versions": applied_versions,
         "allowed_baseline_versions_applied": sorted(applied_set & allowed),
+        "version_aliases_applied": {
+            source: target for source, target in aliases.items() if source in applied_set
+        },
         "duplicate_applied_versions": duplicate_applied,
+        "duplicate_repository_targets": duplicate_canonical,
         "unknown_applied_versions": unknown_applied,
         "pending_repository_versions": pending_repository,
-        "applied_order_is_monotonic": not out_of_order,
+        "unused_version_mappings": unused_mappings,
+        "applied_repository_order_is_monotonic": not out_of_order,
     }
 
 
@@ -85,7 +115,14 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-baseline-version",
         action="append",
         default=[],
-        help="Explicitly acknowledge a known environment baseline absent from repository SQL files.",
+        help="Explicitly acknowledge an environment baseline absent from repository SQL files.",
+    )
+    parser.add_argument(
+        "--map-version",
+        action="append",
+        default=[],
+        metavar="APPLIED=REPOSITORY",
+        help="Explicitly map an environment-restamped applied version to its repository version.",
     )
     args = parser.parse_args(argv)
 
@@ -94,8 +131,17 @@ def main(argv: list[str] | None = None) -> int:
         migrations = payload["migrations"] if isinstance(payload, dict) else payload
         if not isinstance(migrations, list):
             raise ValueError("Ledger JSON must contain a migrations array.")
+        aliases: dict[str, str] = {}
+        for item in args.map_version:
+            if item.count("=") != 1:
+                raise ValueError(f"Invalid --map-version value: {item!r}")
+            source, target = item.split("=", 1)
+            source, target = _validated_version(source), _validated_version(target)
+            if source in aliases:
+                raise ValueError(f"Duplicate mapping for applied version: {source}")
+            aliases[source] = target
         result = audit_migration_ledger(
-            args.repository_root, migrations, args.allow_baseline_version
+            args.repository_root, migrations, args.allow_baseline_version, aliases
         )
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         print(json.dumps({"clean": False, "error": str(exc)}, indent=2), file=sys.stderr)
