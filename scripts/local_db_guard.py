@@ -20,7 +20,12 @@ ALLOWED_DATABASE = "chikoro_local"
 ALLOWED_SCHEMES = {"postgres", "postgresql"}
 
 
-def validate_database_url(database_url: str) -> tuple[bool, str]:
+def validate_database_url(
+    database_url: str,
+    *,
+    allowed_port: int = ALLOWED_PORT,
+    allowed_database: str = ALLOWED_DATABASE,
+) -> tuple[bool, str]:
     if not database_url:
         return False, "DATABASE_URL is not set."
 
@@ -40,10 +45,10 @@ def validate_database_url(database_url: str) -> tuple[bool, str]:
         return False, "Only PostgreSQL URLs are accepted."
     if parsed.hostname not in ALLOWED_HOSTS:
         return False, "Refusing non-local database host."
-    if port != ALLOWED_PORT:
-        return False, f"Refusing database port; expected {ALLOWED_PORT}."
-    if database != ALLOWED_DATABASE:
-        return False, f"Refusing database name; expected {ALLOWED_DATABASE}."
+    if port != allowed_port:
+        return False, f"Refusing database port; expected {allowed_port}."
+    if database != allowed_database:
+        return False, f"Refusing database name; expected {allowed_database}."
     return True, "Local Chikoro PostgreSQL target verified."
 
 
