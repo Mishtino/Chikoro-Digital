@@ -18,7 +18,7 @@ No candidate financial allocation migration is recorded in staging. The producti
 
 A read-only catalog query found the built-in `postgres` and `service_role` roles have `BYPASSRLS`; `authenticator` is `NOINHERIT`, and `authenticated` is not a login role. No dedicated Chikoro FastAPI runtime login role was identified in the inspected role set. Do not treat `authenticator` or `service_role` as the application role.
 
-RLS is enabled on 20 inspected public tables. Nineteen currently have no policies; `profiles` has one. RLS enabled without a policy is not proof of exposure by itself: table grants and the actual connecting role must also be evaluated. It is, however, insufficient evidence for a least-privilege API cutover.
+RLS is enabled on 20 inspected public tables. Nineteen currently have no policies; `profiles` has one. A fresh role lookup found no `chikoro_app` role, and the recursive membership-path probe therefore returned no rows. RLS enabled without a policy is not proof of exposure by itself: table grants and the actual connecting role must also be evaluated. It is, however, insufficient evidence for a least-privilege API cutover.
 
 ## Read-only catalog checks
 
@@ -32,15 +32,47 @@ FROM pg_roles
 WHERE rolname IN ('postgres', 'service_role', 'authenticator',
                   'authenticated', 'anon', '<candidate_runtime_role>');
 
--- 2. Direct and inherited membership paths for the candidate.
-SELECT member.rolname AS member_role,
-       granted.rolname AS granted_role,
-       m.admin_option, m.set_option, m.inherit_option
-FROM pg_auth_members m
-JOIN pg_roles member ON member.oid = m.member
-JOIN pg_roles granted ON granted.oid = m.roleid
-WHERE member.rolname = '<candidate_runtime_role>'
-   OR granted.rolname = '<candidate_runtime_role>';
+-- 2. Complete direct/transitive membership paths from the candidate.
+-- PostgreSQL 16+ exposes per-membership SET and INHERIT options.
+-- This walks outward from the candidate, reports every reachable role,
+-- and prevents cycles. A row with a privileged reached role is a stop signal.
+WITH RECURSIVE role_path AS (
+  SELECT r.oid AS root_oid, r.oid AS reached_oid,
+         ARRAY[r.oid]::oid[] AS oid_path,
+         ARRAY[r.rolname::text] AS name_path,
+         true AS can_set_role,
+         true AS can_inherit,
+         0 AS depth
+  FROM pg_roles r
+  WHERE r.rolname = '<candidate_runtime_role>'
+  UNION ALL
+  SELECT rp.root_oid, m.roleid,
+         rp.oid_path || m.roleid,
+         rp.name_path || granted.rolname::text,
+         rp.can_set_role AND m.set_option,
+         rp.can_inherit AND m.inherit_option,
+         rp.depth + 1
+  FROM role_path rp
+  JOIN pg_auth_members m ON m.member = rp.reached_oid
+  JOIN pg_roles granted ON granted.oid = m.roleid
+  WHERE NOT m.roleid = ANY(rp.oid_path)
+    AND rp.depth < 32
+)
+SELECT root.rolname AS candidate_role,
+       reached.rolname AS reachable_role,
+       rp.name_path AS membership_path,
+       rp.depth,
+       rp.can_set_role,
+       rp.can_inherit,
+       reached.rolsuper,
+       reached.rolbypassrls,
+       reached.rolcreatedb,
+       reached.rolcreaterole
+FROM role_path rp
+JOIN pg_roles root ON root.oid = rp.root_oid
+JOIN pg_roles reached ON reached.oid = rp.reached_oid
+WHERE rp.depth > 0
+ORDER BY rp.depth, rp.name_path;
 
 -- 3. RLS state and policy count for public tables.
 SELECT c.relname,
@@ -63,23 +95,25 @@ WHERE grantee = '<candidate_runtime_role>'
 ORDER BY table_name, privilege_type;
 ```
 
+The recursive membership query is an inventory, not a substitute for reviewing role flags and actual connection identity. It reports both the path's ability to `SET ROLE` and its ability to inherit privileges. Re-run it after any role or membership change and preserve the result in release evidence.
+
 ## Mandatory acceptance gates
 
 A proposed FastAPI runtime identity is **not accepted** until all of the following are evidenced:
 
 1. It is a dedicated login role, not `postgres`, `service_role`, `anon`, `authenticated`, or `authenticator`.
 2. `rolsuper = false`, `rolbypassrls = false`, `rolcreatedb = false`, and `rolcreaterole = false`.
-3. It has no inherited membership path to a privileged role and no ability to `SET ROLE` into one.
+3. The recursive membership inventory contains no path to a privileged role and no path that permits `SET ROLE` into one. Review both `can_set_role` and `can_inherit`; do not rely only on the candidate's `rolinherit` flag.
 4. Schema/table/sequence grants are explicit and limited to the API operations actually required. No broad `PUBLIC` grants.
 5. Every accessed tenant table has reviewed policies for the runtime role. Verify both RLS enabled and policy applicability; consider `FORCE ROW LEVEL SECURITY` where table ownership could otherwise bypass policy evaluation.
 6. Tenant context is established from a cryptographically verified Supabase subject and server-resolved school membership, inside the transaction. Client-supplied school IDs or role metadata are never authoritative.
 7. Integration tests run through the same connection identity and prove School A cannot read or mutate School B data, including joins, aggregates, allocations, receipts and audit rows.
 8. Missing, malformed, stale and cross-tenant context fail closed. Connection-pool reuse tests prove context is cleared on commit, rollback and exceptions.
 9. Financial migration tests verify populated synthetic fixtures, value preservation, negative ownership cases, and rollback before any hosted execution is proposed.
-10. Record the role flags, memberships, grants, policy inventory, migration ledger, test commit and results in the release evidence.
+10. Record the role flags, complete membership paths, grants, policy inventory, migration ledger, test commit and results in the release evidence.
 
 ## Stop conditions
 
-Stop the cutover if the connection identity cannot be positively identified, if any privileged membership exists, if a required table has no applicable policy, if context survives pool reuse, or if financial data/constraint checks differ from the approved rehearsal. Do not compensate by granting `BYPASSRLS` or switching to `service_role`.
+Stop the cutover if the connection identity cannot be positively identified, if any privileged membership path exists, if a required table has no applicable policy, if context survives pool reuse, or if financial data/constraint checks differ from the approved rehearsal. Do not compensate by granting `BYPASSRLS` or switching to `service_role`.
 
 **Execution boundary:** this checklist is read-only. Role creation, grants, policy DDL, hosted migrations, credential changes and Render configuration changes require separate review and explicit authorization. Production remains on HOLD.
