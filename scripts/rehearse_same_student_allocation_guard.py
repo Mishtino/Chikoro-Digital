@@ -89,7 +89,9 @@ def expect_preflight_failure(db, migration: str, message: str) -> None:
 
 def run() -> None:
     url = os.environ.get("DATABASE_URL", "")
-    allowed, reason = validate_database_url(url)
+    allowed, reason = validate_database_url(
+        url, allowed_port=55433, allowed_database="chikoro_rehearsal"
+    )
     if not allowed:
         raise RuntimeError(f"Unsafe PostgreSQL rehearsal target: {reason}")
     if os.environ.get("CHIKORO_REHEARSAL_EMPTY_DATABASE") != "yes":
