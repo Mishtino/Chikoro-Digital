@@ -268,7 +268,14 @@ def run() -> None:
         db.execute(
             """INSERT INTO payment_allocations
                (id, school_id, payment_id, invoice_id, amount, student_id)
-               VALUES (20, 1, 1, 1, 5, 1)"""
+               VALUES (20, 2, 2, 3, 5, 3)"""
+        )
+        valid_allocation = db.execute(
+            """SELECT school_id, payment_id, invoice_id, student_id, amount
+               FROM payment_allocations WHERE id = 20"""
+        ).fetchone()
+        assert valid_allocation == (2, 2, 3, 3, 5), (
+            f"Valid same-student allocation was not persisted exactly: {valid_allocation}"
         )
 
     print(
