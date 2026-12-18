@@ -21,25 +21,28 @@ class FakeConnection:
         return FakeResult(self.row)
 
 
-def test_accepts_non_superuser_role_without_bypassrls():
-    connection = FakeConnection(("chikoro_runtime", False, False))
+def test_accepts_non_privileged_runtime_role():
+    connection = FakeConnection(("chikoro_runtime", False, False, False))
 
     assert verify_runtime_database_role(connection) == (
-        "chikoro_runtime", False, False
+        "chikoro_runtime", False, False, False
     )
     assert "pg_roles" in connection.statement
+    assert "pg_has_role" in connection.statement
+    assert "'MEMBER'" in connection.statement
 
 
 @pytest.mark.parametrize(
     "role",
     [
-        ("postgres", True, False),
-        ("service_role", False, True),
-        ("unsafe_role", True, True),
+        ("postgres", True, False, False),
+        ("service_role", False, True, False),
+        ("unsafe_role", True, True, False),
+        ("chikoro_runtime", False, False, True),
     ],
 )
-def test_rejects_superuser_or_bypassrls_runtime_role(role):
-    with pytest.raises(RuntimeError, match="must not be a superuser"):
+def test_rejects_direct_or_membership_based_privileged_role(role):
+    with pytest.raises(RuntimeError, match="privileged role"):
         verify_runtime_database_role(FakeConnection(role))
 
 
