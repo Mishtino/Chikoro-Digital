@@ -157,3 +157,31 @@ A proposed FastAPI runtime identity is **not accepted** until all of the followi
 Stop the cutover if the connection identity cannot be positively identified, if any privileged membership path exists, if a required table has no applicable policy, if context survives pool reuse, or if financial data/constraint checks differ from the approved rehearsal. Do not compensate by granting `BYPASSRLS` or switching to `service_role`.
 
 **Execution boundary:** this checklist is read-only. Role creation, grants, policy DDL, hosted migrations, credential changes and Render configuration changes require separate review and explicit authorization. Production remains on HOLD.
+
+
+## Fresh staging grant and policy evidence — 18 December 2026, 19:57 CAT
+
+A second read-only inspection was run directly against project `ysshhqbemywakuahhazb` after the original preflight was committed. The following results are exact catalog observations, not inferred from the Supabase Advisor summary:
+
+| Principal | Direct public-table grants | Tables | Privileges |
+|---|---:|---:|---|
+| `authenticated` | 1 | 1 | SELECT |
+| `service_role` | 140 | 20 | DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE |
+| `PUBLIC` | 0 | 0 | none returned |
+| `anon` | 0 | 0 | none returned |
+| `authenticator` | 0 | 0 | none returned |
+
+The single `authenticated` grant is SELECT on `profiles`. The 140 `service_role` grant rows cover all 20 inspected public tables and include broad write, truncate and trigger privileges. This is consistent with `service_role` being a privileged Supabase API role; it is **not** an acceptable FastAPI runtime identity. Do not infer that Render currently connects as `service_role`: the actual Render database connection identity remains unverified.
+
+The fresh table/policy inventory found 20 RLS-enabled public tables, with one policy total (a SELECT policy on `profiles`) and no policy on the other 19 tables. `relforcerowsecurity` was false on every inspected table. RLS enabled with no policy ordinarily denies access to roles subject to RLS, but table ownership and BYPASSRLS identities can bypass it; verify the actual connection role before drawing an exposure conclusion.
+
+The staging role catalog returned:
+- `postgres`: LOGIN, BYPASSRLS, CREATEDB and CREATEROLE.
+- `service_role`: NOLOGIN, BYPASSRLS.
+- `authenticator`: LOGIN, NOINHERIT, no BYPASSRLS.
+- `authenticated` and `anon`: NOLOGIN, no BYPASSRLS.
+- `chikoro_app`: absent.
+
+The revised table/policy, role-flag and grant-summary SELECT queries all executed successfully against staging. No role, grant, policy, data, migration or setting was changed.
+
+**Release consequence:** do not route FastAPI through `service_role` or `postgres` as a workaround. Before any staging cutover, separately authorize creation/configuration of a dedicated least-privilege role, define policies for the API's actual access pattern (or explicitly prove the intended server-side isolation model), and test using the exact Render runtime connection identity. Because all inspected tables currently have `FORCE ROW LEVEL SECURITY = false`, ownership-based bypass must also be explicitly excluded.
