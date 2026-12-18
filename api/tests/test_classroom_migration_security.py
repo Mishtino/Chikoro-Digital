@@ -66,3 +66,47 @@ def test_provider_event_identifier_is_idempotent_per_tenant_session():
         r"unique\s*\(\s*school_id\s*,\s*session_id\s*,\s*provider_event_id\s*\)",
         sql,
     ), "provider callback retries must be deduplicated per school and session"
+
+
+def test_classroom_settings_are_disabled_by_default_and_tenant_bound():
+    sql = _sql().lower()
+    for setting in ("embedded_enabled", "external_enabled", "recordings_enabled"):
+        assert re.search(
+            rf"{setting}\s+boolean\s+not\s+null\s+default\s+false",
+            sql,
+        ), f"{setting} must fail closed by default"
+    assert re.search(
+        r"foreign\s+key\s*\(\s*school_id\s*,\s*updated_by_user_id\s*\)"
+        r"\s*references\s+public\.users\s*\(\s*school_id\s*,\s*id\s*\)",
+        sql,
+    ), "settings actor must belong to the same school"
+
+
+def test_classroom_sessions_enforce_valid_state_and_time_window():
+    sql = _sql().lower()
+    required_checks = (
+        r"check\s*\(\s*mode\s+in\s*\('embedded'\s*,\s*'external'\s*\)\s*\)",
+        r"check\s*\(\s*status\s+in\s*\('scheduled'\s*,\s*'live'\s*,\s*'ended'\s*,\s*'cancelled'\s*\)\s*\)",
+        r"check\s*\(\s*starts_at\s*<\s*ends_at\s*\)",
+        r"check\s*\(\s*length\s*\(\s*trim\s*\(\s*class_name\s*\)\s*\)\s*>\s*0\s*\)",
+    )
+    for check in required_checks:
+        assert re.search(check, sql), f"missing classroom invariant: {check}"
+
+
+def test_provider_credentials_are_not_persisted_in_classroom_schema():
+    sql = _sql().lower()
+    forbidden_columns = (
+        "join_token",
+        "meeting_password",
+        "bearer_token",
+        "provider_secret",
+        "access_token",
+        "refresh_token",
+    )
+    for column in forbidden_columns:
+        assert not re.search(
+            rf"^\s*{column}\s+[a-z]",
+            sql,
+            flags=re.MULTILINE,
+        ), f"{column} must not be stored in classroom tables"
