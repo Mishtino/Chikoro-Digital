@@ -6,7 +6,8 @@
 
 | Component | Current evidence | Release handling |
 |---|---|---|
-| Supabase PostgreSQL/Auth | Project `xivzduvqpuqbecskxaoj`; four canonical migrations are recorded as already applied | Verify migration ledger and backup/restore path; apply only reviewed forward migrations in the approved order. |
+| Supabase PostgreSQL/Auth — production | Project `xivzduvqpuqbecskxaoj` (Chikoro Prod); four canonical identity migrations are recorded as applied | Production only. Verify migration ledger and backup/restore path; apply only reviewed forward migrations in the approved order. |
+| Supabase PostgreSQL/Auth — staging | Project `ysshhqbemywakuahhazb` (Chikoro Digital Staging); five staging baseline/identity migrations are recorded as applied | Staging only. Reconcile candidate migrations against this ledger and rehearse with synthetic data before any separately authorized hosted execution. |
 | FastAPI API | Render service `Chikoro-Digital`, service ID `srv-dbifhi49v7es739svs7g`, root `api`, production branch `main`, auto-deploy enabled | Deploy after compatible DB changes and environment readiness. Verify live commit and health/smoke tests. |
 | Staff/student/parent web app | Vercel project linked to the same GitHub repository | Reconfirm production project ID, root directory, domains and production branch before release. |
 | Vortex developer/admin portal | Separate Vercel project linked to the same repository | Reconfirm production project ID, root directory, domains and production branch before release. |
@@ -90,9 +91,9 @@ Fill this in during the actual release:
 - Release completed at:
 
 
-## Supabase live staging-readiness audit (5 November 2026)
+## Supabase live production-readiness audit (5 November 2026)
 
-Read-only verification against project `xivzduvqpuqbecskxaoj`:
+Historical read-only verification against the **production** project `xivzduvqpuqbecskxaoj` (Chikoro Prod):
 
 - PostgreSQL reports version `17.11`; the SQL inspection session is running as `postgres`.
 - The live migration ledger contains exactly four applied migrations: `20261104074727`, `20261104082848`, `20261104082933`, and `20261104083032`. No proposed migration was applied during this audit.
@@ -110,3 +111,34 @@ Read-only verification against project `xivzduvqpuqbecskxaoj`:
 
 - Supabase CLI v3 became the default on 2 November 2026. Its database commands now target the local stack by default; hosted changes require explicit remote targeting and confirmation. Pin CLI v2 or update every CI/deployment command deliberately before upgrading. Do not run a hosted migration command without an explicit remote target and approval. [Supabase CLI v3 breaking-change notice](https://supabase.com/changelog?types=breaking-change)
 - Supabase plans to remove four legacy CBC-mode TLS 1.2 cipher suites from HTTP APIs on 10 November 2026 at the earliest. Current supported browsers and OSes should be unaffected, but check any old embedded clients or legacy TLS libraries used by schools. [TLS cipher deprecation notice](https://supabase.com/changelog/cbc-tls-ciphers-deprecated)
+
+## Supabase live staging-readiness audit (18 December 2026)
+
+Read-only verification against the **staging** project `ysshhqbemywakuahhazb` (Chikoro Digital Staging), PostgreSQL 17.12. This is a separate project from production `xivzduvqpuqbecskxaoj`.
+
+The live staging migration ledger contains exactly five entries:
+
+- `20261118061807` — `staging_baseline_schema_from_repo`
+- `20261118061814` — `create_profiles_identity_foundation`
+- `20261118061818` — `lock_down_public_data_api`
+- `20261118061823` — `add_verified_guardian_link_foundation`
+- `20261118061827` — `add_guardian_activation_fields`
+
+The production project `xivzduvqpuqbecskxaoj` separately reports four migrations. Do not copy the production migration ledger into staging evidence or treat the two histories as interchangeable.
+
+A fresh read-only PostgreSQL catalog query on staging (session user `postgres`) returned:
+
+| Role | LOGIN | BYPASSRLS | CREATEDB | CREATEROLE |
+|---|---:|---:|---:|---:|
+| `postgres` | Yes | Yes | Yes | Yes |
+| `service_role` | No | Yes | No | No |
+| `authenticator` | Yes | No | No | No |
+| `authenticated` | No | No | No | No |
+| `anon` | No | No | No | No |
+| `chikoro_app` | Absent | — | — | — |
+
+The same inspection found 20 public tables with RLS enabled, 19 without policies, and one policy total (SELECT on `profiles`). Effective direct table-grant records showed `authenticated SELECT` on one table (`profiles`) and the privileged `service_role` with seven privilege types across all 20 tables: DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE and UPDATE. No direct table grants were returned for `PUBLIC`, `anon` or `authenticator`. The absence of `chikoro_app` means no dedicated FastAPI runtime login role has yet been verified. These results do not establish which database role the live Render process currently uses.
+
+Supabase's staging Security Advisor returned no warning-level issues in the latest check; that result does not replace the catalog and runtime-identity checks above. RLS enabled without an applicable policy is not proof of public exposure by itself, but it is insufficient evidence for a least-privilege API role. Do not route FastAPI through `postgres` or `service_role` as a workaround. Keep the hosted migration and runtime-role cutover blocked until a dedicated non-BYPASSRLS role, explicit grants, reviewed tenant policies, trusted transaction context and cross-tenant integration tests are separately approved and verified.
+
+No roles, grants, policies, migrations, data, secrets, Auth settings or deployments were changed during this audit.
