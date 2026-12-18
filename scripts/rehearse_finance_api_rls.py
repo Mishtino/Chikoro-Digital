@@ -34,10 +34,12 @@ def run():
     from app.deps_supabase import bearer, get_supabase_principal, SupabasePrincipal
     from app.routers.payments import router, invoices_router
     from app.services.tenant_identity import resolve_tenant_identity
+    from app.database_security import verify_runtime_database_role
     from app.tenant_context import TenantContextSession
 
     engine = create_engine(driver_url)
     role = "finance_rehearsal_" + uuid4().hex
+    privileged_role = "finance_rehearsal_privileged_" + uuid4().hex
     try:
         with engine.connect() as connection:
             outer = connection.begin()
@@ -74,6 +76,8 @@ def run():
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
                     VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2'),(90,1,2,'BAD-PAYMENT')"""))
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
+                connection.execute(text(f"CREATE ROLE {privileged_role} NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
+                connection.execute(text(f"GRANT {privileged_role} TO {role}"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
                 connection.execute(text(f"GRANT SELECT (id,local_user_id,role,school_id,is_active) ON public.profiles TO {role}"))
                 connection.execute(text(f"GRANT SELECT (id,role,school_id,is_admin,is_active) ON public.users TO {role}"))
@@ -86,6 +90,18 @@ def run():
                     AND p.id=NULLIF(current_setting('request.jwt.claim.sub',true),'')::uuid))"""))
                 install_finance_read_policies(connection, role)
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
+                # Exercise the production runtime guard against a real PostgreSQL
+                # membership edge, including NOINHERIT membership usable by SET ROLE.
+                try:
+                    verify_runtime_database_role(connection)
+                except RuntimeError as exc:
+                    assert "privileged role" in str(exc)
+                else:
+                    raise AssertionError("Runtime guard accepted membership in a BYPASSRLS role")
+                connection.execute(text("RESET ROLE"))
+                connection.execute(text(f"REVOKE {privileged_role} FROM {role}"))
+                connection.execute(text(f"SET LOCAL ROLE {role}"))
+                assert verify_runtime_database_role(connection) == (role, False, False, False)
                 assert connection.scalar(text("SELECT current_user")) == role
                 assert tuple(connection.execute(text("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).one()) == (False,False)
 
@@ -151,13 +167,14 @@ def run():
                     if os.environ.get('CHIKORO_REHEARSAL_FINANCE_WRITES') == 'yes':
                         from staging_finance_write_checks import exercise_finance_writes
                         exercise_finance_writes(connection,role,client)
-                print("PASS: real finance read API with identity bootstrap and non-bypass RLS; two-school isolation; corrupt relationship denial; correct balances; unsupported roles and writes denied")
+                print("PASS: real finance read API with identity bootstrap and non-bypass RLS; runtime guard rejects NOINHERIT membership in BYPASSRLS role; two-school isolation; corrupt relationship denial; correct balances; unsupported roles and writes denied")
             finally:
                 outer.rollback()
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT to_regclass('public.profiles')")) is None
             assert connection.scalar(text("SELECT to_regprocedure('public.rehearsal_payment_void_guard()')")) is None
             assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':role})==0
+            assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':privileged_role})==0
     finally:
         engine.dispose()
         unused_app_engine.dispose()
