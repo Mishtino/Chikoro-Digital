@@ -39,6 +39,7 @@ def run():
 
     engine = create_engine(driver_url)
     role = "finance_rehearsal_" + uuid4().hex
+    privileged_role = "finance_rehearsal_privileged_" + uuid4().hex
     try:
         with engine.connect() as connection:
             outer = connection.begin()
@@ -75,7 +76,6 @@ def run():
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
                     VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2'),(90,1,2,'BAD-PAYMENT')"""))
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
-                privileged_role = "finance_rehearsal_privileged_" + uuid4().hex
                 connection.execute(text(f"CREATE ROLE {privileged_role} NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"GRANT {privileged_role} TO {role}"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
