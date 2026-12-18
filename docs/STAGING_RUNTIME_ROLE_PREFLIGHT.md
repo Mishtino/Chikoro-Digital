@@ -87,15 +87,55 @@ WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
 GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity
 ORDER BY c.relname;
 
--- 4. Effective table privileges for the candidate.
+-- 4. Effective table privileges, including inherited and PUBLIC grants.
+-- has_table_privilege evaluates the candidate's effective privileges rather
+-- than only direct rows in information_schema.role_table_grants.
+WITH public_tables AS (
+  SELECT c.oid, n.nspname AS schema_name, c.relname AS table_name
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+),
+candidate_privileges AS (
+  SELECT t.schema_name, t.table_name, p.privilege,
+         has_table_privilege(
+           '<candidate_runtime_role>',
+           t.oid,
+           p.privilege
+         ) AS effective
+  FROM public_tables t
+  CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'),
+                     ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(privilege)
+)
+SELECT schema_name, table_name, privilege
+FROM candidate_privileges
+WHERE effective
+ORDER BY table_name, privilege;
+
+-- 5. Effective sequence privileges, including inherited and PUBLIC grants.
+SELECT n.nspname AS schema_name, c.relname AS sequence_name,
+       p.privilege,
+       has_sequence_privilege(
+         '<candidate_runtime_role>', c.oid, p.privilege
+       ) AS effective
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+CROSS JOIN (VALUES ('USAGE'), ('SELECT'), ('UPDATE')) AS p(privilege)
+WHERE n.nspname = 'public' AND c.relkind = 'S'
+  AND has_sequence_privilege(
+        '<candidate_runtime_role>', c.oid, p.privilege
+      )
+ORDER BY c.relname, p.privilege;
+
+-- 6. Explicit PUBLIC table grants are separately visible here.
+-- Review these even when the candidate-specific effective checks above pass.
 SELECT table_schema, table_name, privilege_type
 FROM information_schema.role_table_grants
-WHERE grantee = '<candidate_runtime_role>'
-  AND table_schema = 'public'
+WHERE grantee = 'PUBLIC' AND table_schema = 'public'
 ORDER BY table_name, privilege_type;
 ```
 
-The recursive membership query is an inventory, not a substitute for reviewing role flags and actual connection identity. It reports both the path's ability to `SET ROLE` and its ability to inherit privileges. Re-run it after any role or membership change and preserve the result in release evidence.
+The recursive membership query is an inventory, not a substitute for reviewing role flags and actual connection identity. It reports both the path's ability to `SET ROLE` and its ability to inherit privileges. The table and sequence checks use PostgreSQL's `has_*_privilege` functions to report effective privileges, including inherited and PUBLIC grants; the final query separately lists explicit PUBLIC table grants. Re-run all checks after any role or grant change and preserve the result in release evidence.
 
 ## Mandatory acceptance gates
 
