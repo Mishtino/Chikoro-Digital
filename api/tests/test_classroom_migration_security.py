@@ -1,7 +1,7 @@
 """Static security contract for the proposed classroom migration.
 
 These checks do not replace PostgreSQL rehearsal. They prevent accidental
-removal of the migration's tenant-bound constraints and browser-role lockdown.
+removal of tenant-bound constraints and browser-role lockdown.
 """
 from pathlib import Path
 import re
@@ -19,7 +19,7 @@ def _sql() -> str:
     return MIGRATION.read_text(encoding="utf-8")
 
 
-def test_classroom_tables_enable_rls_and_revoke_browser_roles():
+def test_classroom_tables_enable_and_force_rls_and_revoke_browser_roles():
     sql = _sql().lower()
     for table in (
         "classroom_settings",
@@ -30,6 +30,10 @@ def test_classroom_tables_enable_rls_and_revoke_browser_roles():
             rf"alter\s+table\s+public\.{table}\s+enable\s+row\s+level\s+security",
             sql,
         ), f"{table} must have RLS enabled"
+        assert re.search(
+            rf"alter\s+table\s+public\.{table}\s+force\s+row\s+level\s+security",
+            sql,
+        ), f"{table} must force RLS for table-owner sessions"
 
     assert re.search(
         r"revoke\s+all\s+on\s+public\.classroom_settings\s*,\s*"
