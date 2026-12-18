@@ -72,9 +72,16 @@ CREATE TABLE public.classroom_attendance_events (
 CREATE INDEX ix_classroom_attendance_session_student
   ON public.classroom_attendance_events(school_id,session_id,student_id,occurred_at);
 
+-- FORCE prevents table owners from bypassing RLS accidentally. Roles with
+-- BYPASSRLS (including Supabase service_role) still bypass RLS and must not be
+-- used as the normal FastAPI identity.
 ALTER TABLE public.classroom_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.classroom_settings FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.classroom_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.classroom_sessions FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.classroom_attendance_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.classroom_attendance_events FORCE ROW LEVEL SECURITY;
+
 REVOKE ALL ON public.classroom_settings, public.classroom_sessions, public.classroom_attendance_events FROM anon, authenticated;
 -- No browser-facing RLS policies or API role grants are introduced.
 -- Host assignment, class enrolment, provider URL validation, webhook signatures,
