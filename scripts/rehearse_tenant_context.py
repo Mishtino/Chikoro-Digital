@@ -74,8 +74,7 @@ def run():
                 with session.begin_nested():
                     assert visible(session) == [1], "Context lost inside savepoint"
                 try:
-                    session.begin_identity_resolution(second.auth_user_id)
-                session.bind_tenant_context(second)
+                    session.bind_tenant_context(second)
                 except RuntimeError:
                     pass
                 else:
@@ -103,6 +102,7 @@ def run():
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
 
             with TenantContextSession(engine) as session:
+                session.begin_identity_resolution(second.auth_user_id)
                 session.bind_tenant_context(second)
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
