@@ -12,10 +12,21 @@ PRODUCTION_LEDGER = [
     {"version": "20261104083032", "name": "add_guardian_activation_fields"},
 ]
 
+# Read-only snapshot returned by Supabase for Chikoro Digital Staging.
 STAGING_LEDGER = [
     {"version": "20261118061807", "name": "staging_baseline_schema_from_repo"},
-    *PRODUCTION_LEDGER,
+    {"version": "20261118061814", "name": "create_profiles_identity_foundation"},
+    {"version": "20261118061818", "name": "lock_down_public_data_api"},
+    {"version": "20261118061823", "name": "add_verified_guardian_link_foundation"},
+    {"version": "20261118061827", "name": "add_guardian_activation_fields"},
 ]
+
+STAGING_VERSION_MAP = {
+    "20261118061814": "20261104074727",
+    "20261118061818": "20261104082848",
+    "20261118061823": "20261104082933",
+    "20261118061827": "20261104083032",
+}
 
 
 class MigrationLedgerAuditTests(unittest.TestCase):
@@ -41,18 +52,29 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         self.assertEqual(result["pending_repository_versions"], [])
         self.assertEqual(result["unknown_applied_versions"], [])
 
-    def test_current_staging_baseline_requires_explicit_allowlist(self):
-        result = audit_migration_ledger(self.root, STAGING_LEDGER)
-        self.assertFalse(result["clean"])
-        self.assertEqual(result["unknown_applied_versions"], ["20261118061807"])
+    def test_staging_restamped_versions_require_explicit_mapping_and_baseline(self):
+        unconfigured = audit_migration_ledger(self.root, STAGING_LEDGER)
+        self.assertFalse(unconfigured["clean"])
+        self.assertEqual(
+            unconfigured["unknown_applied_versions"],
+            [item["version"] for item in STAGING_LEDGER],
+        )
+        self.assertEqual(unconfigured["pending_repository_versions"], [
+            "20261104074727", "20261104082848", "20261104082933", "20261104083032"
+        ])
 
         acknowledged = audit_migration_ledger(
-            self.root, STAGING_LEDGER, allowed_baseline_versions=("20261118061807",)
+            self.root,
+            STAGING_LEDGER,
+            allowed_baseline_versions=("20261118061807",),
+            version_aliases=STAGING_VERSION_MAP,
         )
         self.assertTrue(acknowledged["clean"])
         self.assertEqual(
             acknowledged["allowed_baseline_versions_applied"], ["20261118061807"]
         )
+        self.assertEqual(acknowledged["pending_repository_versions"], [])
+        self.assertEqual(len(acknowledged["version_aliases_applied"]), 4)
 
     def test_missing_repository_migration_is_reported_as_pending(self):
         result = audit_migration_ledger(self.root, PRODUCTION_LEDGER[:-1])
@@ -67,11 +89,40 @@ class MigrationLedgerAuditTests(unittest.TestCase):
     def test_non_monotonic_ledger_order_fails_closed(self):
         result = audit_migration_ledger(self.root, [PRODUCTION_LEDGER[1], PRODUCTION_LEDGER[0]])
         self.assertFalse(result["clean"])
-        self.assertFalse(result["applied_order_is_monotonic"])
+        self.assertFalse(result["applied_repository_order_is_monotonic"])
+
+    def test_duplicate_mapping_targets_fail_closed(self):
+        aliases = {
+            "20261118061814": "20261104074727",
+            "20261118061818": "20261104074727",
+        }
+        result = audit_migration_ledger(
+            self.root, STAGING_LEDGER,
+            allowed_baseline_versions=("20261118061807",),
+            version_aliases=aliases,
+        )
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["duplicate_repository_targets"], ["20261104074727"])
+
+    def test_unused_mapping_fails_closed(self):
+        result = audit_migration_ledger(
+            self.root, PRODUCTION_LEDGER,
+            version_aliases={"20261118061814": "20261104074727"},
+        )
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["unused_version_mappings"], ["20261118061814"])
 
     def test_invalid_migration_version_is_rejected(self):
         with self.assertRaises(ValueError):
             audit_migration_ledger(self.root, [{"version": "not-a-version"}])
+
+    def test_mapping_target_must_exist_in_repository(self):
+        with self.assertRaisesRegex(ValueError, "target must exist"):
+            audit_migration_ledger(
+                self.root, STAGING_LEDGER,
+                allowed_baseline_versions=("20261118061807",),
+                version_aliases={"20261118061814": "20261201000000"},
+            )
 
     def test_duplicate_repository_versions_are_rejected(self):
         migrations = self.root / "supabase" / "migrations"
