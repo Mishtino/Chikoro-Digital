@@ -107,6 +107,7 @@ def run():
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
                 session.rollback()
+                session.close()  # clear the previous verified identity before bootstrapping another principal
                 platform = TenantContext(UUID(int=3), 3, None, "vortex_admin")
                 session.begin_identity_resolution(platform.auth_user_id)
                 session.bind_tenant_context(platform)
