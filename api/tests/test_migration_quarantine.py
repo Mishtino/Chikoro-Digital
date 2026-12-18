@@ -89,7 +89,9 @@ def test_same_student_postgres_rehearsal_targets_only_disposable_loopback():
         ROOT / "scripts" / "rehearse_same_student_allocation_guard.py"
     ).read_text(encoding="utf-8").lower()
 
-    assert "validate_database_url(url)" in script
+    assert "validate_database_url(" in script
+    assert "allowed_port=55433" in script
+    assert 'allowed_database="chikoro_rehearsal"' in script
     assert 'os.environ.get("chikoro_rehearsal_empty_database") != "yes"' in script
     assert "public schema is not empty" in script
     assert "20261105_add_financial_uniqueness_backstops.sql" in script

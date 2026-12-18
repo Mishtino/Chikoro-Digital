@@ -110,3 +110,27 @@ Read-only verification against project `xivzduvqpuqbecskxaoj`:
 
 - Supabase CLI v3 became the default on 2 November 2026. Its database commands now target the local stack by default; hosted changes require explicit remote targeting and confirmation. Pin CLI v2 or update every CI/deployment command deliberately before upgrading. Do not run a hosted migration command without an explicit remote target and approval. [Supabase CLI v3 breaking-change notice](https://supabase.com/changelog?types=breaking-change)
 - Supabase plans to remove four legacy CBC-mode TLS 1.2 cipher suites from HTTP APIs on 10 November 2026 at the earliest. Current supported browsers and OSes should be unaffected, but check any old embedded clients or legacy TLS libraries used by schools. [TLS cipher deprecation notice](https://supabase.com/changelog/cbc-tls-ciphers-deprecated)
+
+
+## Same-student financial migration rehearsal evidence (18 December 2026)
+
+The isolated PostgreSQL 17 rehearsal has now completed successfully on feature-branch commit
+`a39c2efda8939530d587a125ffef64a4ed5b8f10`.
+
+- Pull request: https://github.com/Mishtino/Chikoro-Digital/pull/200
+- GitHub Actions: https://github.com/Mishtino/Chikoro-Digital/actions/runs/50290916070
+- Jobs: `pytest`, `web-build`, and `admin-build` all completed with conclusion `success`.
+- The PostgreSQL rehearsal exercises the base financial uniqueness proposal followed by the same-student guard, including cross-student/cross-school/orphan preflight rejection, preservation of financial snapshots on failed preflight, absence of partial guard DDL after failure, successful composite-FK creation, rejection of invalid future allocations, and exact persistence of a valid School Two allocation.
+- The rehearsal explicitly targets the disposable loopback database `chikoro_rehearsal` on port `55433`; its separate empty-database opt-in remains required. The ordinary database guard defaults remain unchanged.
+
+This is CI evidence from an isolated disposable PostgreSQL database, **not** evidence that either hosted Supabase project has received the migration. The live staging migration ledger still contains only its five baseline/identity migrations; production still contains its four canonical identity migrations. The same-student and financial uniqueness proposals remain unapplied in both hosted environments.
+
+### Remaining staging gates
+
+1. Reconcile the complete candidate migration chain against the staging baseline and inspect the exact forward/rollback plan.
+2. Load representative, synthetic financial fixtures into an isolated staging rehearsal environment and verify invoice/payment/allocation value preservation and negative ownership cases.
+3. Establish the actual FastAPI connection identity and prove the dedicated non-BYPASSRLS runtime role has only the required grants.
+4. Validate transaction-scoped tenant context and cross-school denial under that real runtime identity.
+5. Record post-migration constraints, RLS policies, grants, migration ledger, API integration results and rollback evidence before proposing any hosted staging execution.
+
+No hosted migration, production DDL, role/grant change, production deployment or production data modification was performed for this rehearsal. A green CI run does not authorize those actions.
