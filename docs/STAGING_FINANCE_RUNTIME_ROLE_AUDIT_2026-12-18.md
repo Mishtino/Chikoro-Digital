@@ -16,6 +16,7 @@ The non-`pg_*` role inventory returned:
 | authenticated | no | no | yes | no |
 | authenticator | no | no | no | yes |
 | dashboard_user | no | no | yes | no |
+| pgbouncer | no | no | yes | yes |
 | postgres | no | **yes** | yes | yes |
 | service_role | no | **yes** | yes | no |
 | supabase_admin | **yes** | **yes** | yes | yes |
@@ -49,7 +50,7 @@ The selected-table policy query returned no rows in `pg_policies`. Supabase's se
 ## Related live evidence
 
 - Staging migration ledger currently contains five records: the staging baseline plus four identity/guardian migrations. The financial runtime-role migration is not recorded.
-- Supabase staging security issue inventory reports 19 RLS-enabled tables without policies (informational severity) and 33 unindexed foreign keys.
+- Supabase staging security issue inventory currently reports 19 RLS-enabled tables without policies (informational severity); the warning-level security query returned no staging findings. The current role inventory includes the `pgbouncer` login role, which is not a Chikoro application identity. This audit does not establish the Render application's actual connection role.
 - The existing repository security posture notes describe the earlier privileged `postgres` application connection; this audit refreshes the staging role and selected-table grant evidence.
 
 **Decision: staging runtime least-privilege gate NOT PASSED. Production remains HOLD.**
