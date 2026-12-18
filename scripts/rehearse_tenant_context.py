@@ -64,6 +64,7 @@ def run():
                 assert session.scalar(text("SELECT current_user")) == role
                 pid = session.scalar(text("SELECT pg_backend_pid()"))
                 session.rollback()
+                session.begin_identity_resolution(first.auth_user_id)
                 session.bind_tenant_context(first)
                 assert visible(session) == [1]
                 session.commit()
@@ -73,7 +74,8 @@ def run():
                 with session.begin_nested():
                     assert visible(session) == [1], "Context lost inside savepoint"
                 try:
-                    session.bind_tenant_context(second)
+                    session.begin_identity_resolution(second.auth_user_id)
+                session.bind_tenant_context(second)
                 except RuntimeError:
                     pass
                 else:
@@ -105,7 +107,9 @@ def run():
                 assert visible(session) == [2]
                 assert session.scalar(text("SELECT pg_backend_pid()")) == pid
                 session.rollback()
-                session.bind_tenant_context(TenantContext(UUID(int=3), 3, None, "vortex_admin"))
+                platform = TenantContext(UUID(int=3), 3, None, "vortex_admin")
+                session.begin_identity_resolution(platform.auth_user_id)
+                session.bind_tenant_context(platform)
                 assert visible(session) == [], "Tenant-free principal gained implicit access"
                 assert session.scalar(text("SELECT current_setting('app.is_platform_admin')")) == "false"
                 assert session.scalar(text("SELECT current_setting('request.jwt.claim.sub')")) == str(UUID(int=3))
