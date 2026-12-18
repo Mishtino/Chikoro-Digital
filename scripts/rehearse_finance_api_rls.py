@@ -40,6 +40,7 @@ def run():
     engine = create_engine(driver_url)
     role = "finance_rehearsal_" + uuid4().hex
     privileged_role = "finance_rehearsal_privileged_" + uuid4().hex
+    membership_role = "finance_rehearsal_membership_" + uuid4().hex
     try:
         with engine.connect() as connection:
             outer = connection.begin()
@@ -77,6 +78,7 @@ def run():
                     VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2'),(90,1,2,'BAD-PAYMENT')"""))
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"CREATE ROLE {privileged_role} NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
+                connection.execute(text(f"CREATE ROLE {membership_role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"GRANT {privileged_role} TO {role}"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
                 connection.execute(text(f"GRANT SELECT (id,local_user_id,role,school_id,is_active) ON public.profiles TO {role}"))
@@ -100,6 +102,20 @@ def run():
                     raise AssertionError("Runtime guard accepted membership in a BYPASSRLS role")
                 connection.execute(text("RESET ROLE"))
                 connection.execute(text(f"REVOKE {privileged_role} FROM {role}"))
+                # PostgreSQL membership checks are transitive: an otherwise safe
+                # NOINHERIT role must also be rejected when an intermediary role
+                # can SET ROLE into a BYPASSRLS role.
+                connection.execute(text(f"GRANT {privileged_role} TO {membership_role}"))
+                connection.execute(text(f"GRANT {membership_role} TO {role}"))
+                connection.execute(text(f"SET LOCAL ROLE {role}"))
+                try:
+                    verify_runtime_database_role(connection)
+                except RuntimeError as exc:
+                    assert "privileged role" in str(exc)
+                else:
+                    raise AssertionError("Runtime guard accepted transitive membership in a BYPASSRLS role")
+                connection.execute(text("RESET ROLE"))
+                connection.execute(text(f"REVOKE {membership_role} FROM {role}"))
                 connection.execute(text(f"SET LOCAL ROLE {role}"))
                 assert verify_runtime_database_role(connection) == (role, False, False, False)
                 assert connection.scalar(text("SELECT current_user")) == role
@@ -175,6 +191,7 @@ def run():
             assert connection.scalar(text("SELECT to_regprocedure('public.rehearsal_payment_void_guard()')")) is None
             assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':role})==0
             assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':privileged_role})==0
+            assert connection.scalar(text("SELECT count(*) FROM pg_roles WHERE rolname=:role"),{'role':membership_role})==0
     finally:
         engine.dispose()
         unused_app_engine.dispose()
