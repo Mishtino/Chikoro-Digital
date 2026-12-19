@@ -116,6 +116,18 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         self.assertTrue(result["clean"])
         self.assertEqual(result["missing_applied_migration_names"], [])
 
+    def test_strict_name_mode_rejects_version_only_ledger_entries(self):
+        result = audit_migration_ledger(
+            self.root,
+            [item["version"] for item in PRODUCTION_LEDGER],
+            require_migration_names=True,
+        )
+        self.assertFalse(result["clean"])
+        self.assertEqual(
+            result["missing_applied_migration_names"],
+            [item["version"] for item in PRODUCTION_LEDGER],
+        )
+
     def test_restamped_staging_name_must_match_mapped_repository_migration(self):
         ledger = [dict(item) for item in STAGING_LEDGER]
         ledger[2]["name"] = "different_migration"
@@ -216,6 +228,19 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         exit_code, stdout, _ = self._run_cli({"migrations": PRODUCTION_LEDGER[:-1]})
         self.assertEqual(exit_code, 1)
         self.assertFalse(json.loads(stdout)["clean"])
+
+    def test_cli_strict_mode_rejects_version_only_ledger_entries(self):
+        exit_code, stdout, _ = self._run_cli(
+            [item["version"] for item in PRODUCTION_LEDGER],
+            "--require-migration-names",
+        )
+        self.assertEqual(exit_code, 1)
+        result = json.loads(stdout)
+        self.assertFalse(result["clean"])
+        self.assertEqual(
+            result["missing_applied_migration_names"],
+            [item["version"] for item in PRODUCTION_LEDGER],
+        )
 
     def test_cli_returns_two_for_invalid_mapping_arguments(self):
         exit_code, stdout, stderr = self._run_cli(
