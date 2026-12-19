@@ -41,15 +41,16 @@ class RlsInventorySqlContractTests(unittest.TestCase):
         # Strip SQL comments and string literals before scanning. This catches
         # writes hidden after a semicolon or inside a CTE, while not confusing
         # privilege names such as 'create'/'update' with executable SQL.
-        uncommented = re.sub(r"/\\*.*?\\*/", " ", self.sql, flags=re.DOTALL)
-        uncommented = "\\n".join(line.split("--", 1)[0] for line in uncommented.splitlines())
+        uncommented = re.sub(r"/\*.*?\*/", " ", self.sql, flags=re.DOTALL)
+        uncommented = "\n".join(line.split("--", 1)[0] for line in uncommented.splitlines())
         code_only = re.sub(r"'(?:''|[^'])*'", "''", uncommented)
         mutating = re.compile(
-            r"\\b(insert|update|delete|alter|create|drop|grant|revoke|truncate|"
-            r"copy|call|do|refresh|vacuum|reindex|cluster)\\b",
+            r"\b(insert|update|delete|alter|create|drop|grant|revoke|truncate|"
+            r"copy|call|do|refresh|vacuum|reindex|cluster)\b",
             re.IGNORECASE,
         )
         self.assertIsNone(mutating.search(code_only), "RLS inventory SQL must remain read-only")
+
 
 if __name__ == "__main__":
     unittest.main()
