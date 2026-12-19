@@ -130,6 +130,20 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate repository migration versions"):
             audit_migration_ledger(self.root, PRODUCTION_LEDGER)
 
+    def test_baseline_cannot_shadow_repository_migration(self):
+        with self.assertRaisesRegex(ValueError, "Baseline versions cannot overlap"):
+            audit_migration_ledger(
+                self.root, PRODUCTION_LEDGER,
+                allowed_baseline_versions=("20261104074727",),
+            )
+
+    def test_mapping_source_cannot_shadow_repository_migration(self):
+        with self.assertRaisesRegex(ValueError, "Mapping sources cannot overlap"):
+            audit_migration_ledger(
+                self.root, PRODUCTION_LEDGER,
+                version_aliases={"20261104074727": "20261104082848"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
