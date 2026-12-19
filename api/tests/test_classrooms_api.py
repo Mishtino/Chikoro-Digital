@@ -5,7 +5,7 @@ from uuid import UUID
 from app.deps_supabase import SupabasePrincipal, get_supabase_principal
 from app.main import app
 from app.models.class_assignment import ClassTeacherAssignment
-from app.models.classroom import ClassroomSettings
+from app.models.classroom import ClassroomSession, ClassroomSettings
 from app.models.student import Student
 from app.models.user import User
 
@@ -38,13 +38,32 @@ def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_s
     try:
         now = datetime.now(timezone.utc) + timedelta(days=1)
         payload = {"class_name":"Form 4A", "mode":"embedded", "provider":"jitsi",
-            "starts_at":now.isoformat(), "ends_at":(now + timedelta(hours=1)).isoformat()}
+            "starts_at":(now + timedelta(hours=200)).isoformat(),
+            "ends_at":(now + timedelta(hours=201)).isoformat()}
         created = client.post("/classrooms", json=payload)
         assert created.status_code == 201, created.text
-        assert len(client.get("/classrooms").json()) == 1
+        authorized_session_id = created.json()["id"]
+
+        # More than one page of earlier sessions for other classes must not
+        # consume the 100-row limit before authorization filtering.
+        db_session.add_all([
+            ClassroomSession(
+                school_id=school1.id, class_name=f"Unassigned {index:03d}",
+                host_user_id=teacher.id, created_by_user_id=teacher.id,
+                mode="embedded", provider="jitsi",
+                starts_at=now + timedelta(hours=index),
+                ends_at=now + timedelta(hours=index + 1), status="scheduled",
+            )
+            for index in range(1, 102)
+        ])
+        db_session.commit()
+
+        teacher_rows = client.get("/classrooms").json()
+        assert [row["id"] for row in teacher_rows] == [authorized_session_id]
 
         current[0] = learner
-        assert len(client.get("/classrooms").json()) == 1
+        student_rows = client.get("/classrooms").json()
+        assert [row["id"] for row in student_rows] == [authorized_session_id]
         assert client.post("/classrooms", json=payload).status_code == 403
 
         current[0] = outsider
