@@ -1,5 +1,20 @@
 """Runtime database identity checks used before serving application traffic."""
 
+# Shared with the isolated PostgreSQL rehearsal so the tested query is the
+# exact query used by FastAPI at startup.
+DATABASE_ROLE_CHECK_SQL = """
+    select current_user,
+           coalesce((select rolsuper from pg_roles where rolname = current_user), false),
+           coalesce((select rolbypassrls from pg_roles where rolname = current_user), false),
+           exists (
+               select 1
+               from pg_roles as privileged
+               where (privileged.rolsuper or privileged.rolbypassrls)
+                 and privileged.rolname <> current_user
+                 and pg_has_role(current_user, privileged.oid, 'MEMBER')
+           )
+"""
+
 
 def assert_least_privilege_database_role(
     role_name: str,
