@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     env: str = "development"
     debug: bool = False
     database_url: str = "sqlite:///./chikoro.db"
+    database_role_guard_enabled: bool = False
     secret_key: str = "change-me-in-production-please"
     supabase_url: str = ""
     supabase_secret_key: str = ""
