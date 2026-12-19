@@ -140,6 +140,14 @@ class MigrationLedgerAuditTests(unittest.TestCase):
                 allowed_baseline_versions=("20261104074727",),
             )
 
+    def test_duplicate_baseline_versions_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate baseline versions"):
+            audit_migration_ledger(
+                self.root, STAGING_LEDGER,
+                allowed_baseline_versions=("20261118061807", "20261118061807"),
+                version_aliases=STAGING_VERSION_MAP,
+            )
+
     def test_mapping_source_cannot_shadow_repository_migration(self):
         with self.assertRaisesRegex(ValueError, "Mapping sources cannot overlap"):
             audit_migration_ledger(
@@ -178,6 +186,16 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         self.assertEqual(exit_code, 2)
         self.assertEqual(stdout, "")
         self.assertIn("Invalid --map-version value", stderr)
+
+    def test_cli_rejects_duplicate_baseline_arguments(self):
+        exit_code, stdout, stderr = self._run_cli(
+            {"migrations": STAGING_LEDGER},
+            "--allow-baseline-version", "20261118061807",
+            "--allow-baseline-version", "20261118061807",
+        )
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("Duplicate baseline versions", stderr)
 
     def test_cli_returns_two_for_malformed_ledger_json(self):
         ledger_path = self.root / "ledger.json"
