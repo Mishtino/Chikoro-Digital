@@ -44,7 +44,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
             ("20261104082933", "add_verified_guardian_link_foundation"),
             ("20261104083032", "add_guardian_activation_fields"),
         ):
-            (migrations / f"{version}_{name}.sql").write_text("-- fixture\\n", encoding="utf-8")
+            (migrations / f"{version}_{name}.sql").write_text("-- fixture\n", encoding="utf-8")
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -129,7 +129,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
 
     def test_duplicate_repository_versions_are_rejected(self):
         migrations = self.root / "supabase" / "migrations"
-        (migrations / "20261104074727_duplicate.sql").write_text("-- duplicate\\n", encoding="utf-8")
+        (migrations / "20261104074727_duplicate.sql").write_text("-- duplicate\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Duplicate repository migration versions"):
             audit_migration_ledger(self.root, PRODUCTION_LEDGER)
 
