@@ -17,7 +17,7 @@ logger = logging.getLogger("chikoro.security")
 
 # Record the effective DB role without exposing DATABASE_URL or credentials.
 # When DATABASE_ROLE_GUARD_ENABLED is enabled, fail startup unless PostgreSQL
-# confirms that the application connection is neither superuser nor BYPASSRLS.
+# confirms that the application connection cannot inherit privileged-role access.
 try:
     if settings.database_role_guard_enabled and engine.dialect.name != "postgresql":
         raise RuntimeError("DATABASE_ROLE_GUARD_ENABLED requires PostgreSQL")
@@ -25,14 +25,21 @@ try:
         role = connection.execute(text("""
             select current_user,
                    coalesce((select rolsuper from pg_roles where rolname = current_user), false),
-                   coalesce((select rolbypassrls from pg_roles where rolname = current_user), false)
+                   coalesce((select rolbypassrls from pg_roles where rolname = current_user), false),
+                   exists (
+                       select 1
+                       from pg_roles as privileged
+                       where (privileged.rolsuper or privileged.rolbypassrls)
+                         and privileged.rolname <> current_user
+                         and pg_has_role(current_user, privileged.oid, 'MEMBER')
+                   )
         """)).one()
         logger.warning(
-            "database_role_check user=%s superuser=%s bypass_rls=%s",
-            role[0], role[1], role[2],
+            "database_role_check user=%s superuser=%s bypass_rls=%s privileged_membership=%s",
+            role[0], role[1], role[2], role[3],
         )
         if settings.database_role_guard_enabled:
-            assert_least_privilege_database_role(role[0], role[1], role[2])
+            assert_least_privilege_database_role(role[0], role[1], role[2], role[3])
 except Exception as exc:
     if settings.database_role_guard_enabled:
         raise RuntimeError("Database role security guard rejected the application connection") from exc
