@@ -21,6 +21,7 @@ class RlsInventoryAuditTests(unittest.TestCase):
         result = audit_inventory({
             "tables": [table()],
             "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
         })
         self.assertTrue(result["clean"])
         self.assertEqual(result["critical_findings"], 0)
@@ -29,6 +30,7 @@ class RlsInventoryAuditTests(unittest.TestCase):
         result = audit_inventory({
             "tables": [table(rls_enabled=False)],
             "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
         })
         self.assertFalse(result["clean"])
         self.assertIn("rls_disabled", [item["code"] for item in result["findings"]])
@@ -38,6 +40,7 @@ class RlsInventoryAuditTests(unittest.TestCase):
         result = audit_inventory({
             "tables": [table(anon_privileges=grants)],
             "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
         })
         self.assertIn("anon_select_grant", [item["code"] for item in result["findings"]])
 
@@ -45,6 +48,7 @@ class RlsInventoryAuditTests(unittest.TestCase):
         result = audit_inventory({
             "tables": [table(force_rls=False, policy_count=0)],
             "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
         })
         codes = {item["code"] for item in result["findings"]}
         self.assertEqual(codes, {"force_rls_disabled", "no_policies"})
@@ -58,14 +62,31 @@ class RlsInventoryAuditTests(unittest.TestCase):
             ({"exists": True, "bypass_rls": None}, "runtime_role_bypass_or_unverified"),
         ):
             with self.subTest(runtime=runtime):
-                result = audit_inventory({"tables": [table()], "runtime_role": runtime})
+                result = audit_inventory({"tables": [table()], "runtime_role": runtime, "schema_privileges": {"anon_create": False, "authenticated_create": False}})
                 self.assertIn(expected, [item["code"] for item in result["findings"]])
+
+    def test_public_schema_create_grant_is_critical(self):
+        result = audit_inventory({
+            "tables": [table()],
+            "schema_privileges": {"anon_create": False, "authenticated_create": True},
+            "runtime_role": {"exists": True, "bypass_rls": False},
+        })
+        self.assertIn("authenticated_schema_create_grant", [item["code"] for item in result["findings"]])
+        self.assertEqual(result["critical_findings"], 1)
+
+    def test_missing_schema_privilege_export_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "schema privileges"):
+            audit_inventory({
+                "tables": [table()],
+                "runtime_role": {"exists": True, "bypass_rls": False},
+            })
 
     def test_duplicate_tables_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "duplicate table_name"):
             audit_inventory({
                 "tables": [table(), table()],
                 "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
             })
 
     def test_malformed_privilege_inventory_is_rejected(self):
@@ -75,6 +96,7 @@ class RlsInventoryAuditTests(unittest.TestCase):
             audit_inventory({
                 "tables": [result],
                 "runtime_role": {"exists": True, "bypass_rls": False},
+            "schema_privileges": {"anon_create": False, "authenticated_create": False},
             })
 
 
