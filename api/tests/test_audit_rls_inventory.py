@@ -22,6 +22,8 @@ def runtime(**overrides):
         "superuser": False,
         "bypass_rls": False,
         "can_login": True,
+        "createdb": False,
+        "createrole": False,
         "member_of_privileged_role": False,
     }
     result.update(overrides)
@@ -80,6 +82,14 @@ class RlsInventoryAuditTests(unittest.TestCase):
     def test_non_login_runtime_role_is_critical(self):
         result = audit_inventory(inventory(runtime_role=runtime(can_login=False)))
         self.assertIn("runtime_role_cannot_login", [item["code"] for item in result["findings"]])
+
+    def test_createdb_runtime_role_is_critical(self):
+        result = audit_inventory(inventory(runtime_role=runtime(createdb=True)))
+        self.assertIn("runtime_role_createdb", [item["code"] for item in result["findings"]])
+
+    def test_createrole_runtime_role_is_critical(self):
+        result = audit_inventory(inventory(runtime_role=runtime(createrole=True)))
+        self.assertIn("runtime_role_createrole", [item["code"] for item in result["findings"]])
 
     def test_privileged_role_membership_is_critical(self):
         result = audit_inventory(inventory(runtime_role=runtime(member_of_privileged_role=True)))
