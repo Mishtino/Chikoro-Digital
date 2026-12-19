@@ -1,8 +1,10 @@
 """Contract tests for the read-only PostgreSQL RLS inventory export."""
 from pathlib import Path
+import re
 import unittest
 
 SQL_PATH = Path(__file__).resolve().parents[2] / "scripts" / "export_rls_inventory.sql"
+
 
 class RlsInventorySqlContractTests(unittest.TestCase):
     @classmethod
@@ -31,16 +33,23 @@ class RlsInventorySqlContractTests(unittest.TestCase):
         self.assertIn("has_schema_privilege('anon', 'public', 'create')", self.sql)
         self.assertIn("has_schema_privilege('authenticated', 'public', 'create')", self.sql)
         for privilege in ("select", "insert", "update", "delete"):
-            self.assertIn(f"has_table_privilege('anon', t.oid, '{privilege}')", self.sql)
-            self.assertIn(f"has_table_privilege('authenticated', t.oid, '{privilege}')", self.sql)
+            with self.subTest(privilege=privilege):
+                self.assertIn(f"has_table_privilege('anon', t.oid, '{privilege}')", self.sql)
+                self.assertIn(f"has_table_privilege('authenticated', t.oid, '{privilege}')", self.sql)
 
     def test_export_contains_no_mutating_sql_statements(self):
-        uncommented = "\n".join(line.split("--", 1)[0] for line in self.sql.splitlines())
-        mutating = {"insert", "update", "delete", "alter", "create", "drop", "grant", "revoke", "truncate"}
-        for line in uncommented.splitlines():
-            tokens = line.strip().split()
-            if tokens:
-                self.assertNotIn(tokens[0].rstrip("("), mutating)
+        # Strip SQL comments and string literals before scanning. This catches
+        # writes hidden after a semicolon or inside a CTE, while not confusing
+        # privilege names such as 'create'/'update' with executable SQL.
+        uncommented = re.sub(r"/\\*.*?\\*/", " ", self.sql, flags=re.DOTALL)
+        uncommented = "\\n".join(line.split("--", 1)[0] for line in uncommented.splitlines())
+        code_only = re.sub(r"'(?:''|[^'])*'", "''", uncommented)
+        mutating = re.compile(
+            r"\\b(insert|update|delete|alter|create|drop|grant|revoke|truncate|"
+            r"copy|call|do|refresh|vacuum|reindex|cluster)\\b",
+            re.IGNORECASE,
+        )
+        self.assertIsNone(mutating.search(code_only), "RLS inventory SQL must remain read-only")
 
 if __name__ == "__main__":
     unittest.main()
