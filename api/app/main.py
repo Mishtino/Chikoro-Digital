@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
-from app.db_role_guard import assert_least_privilege_database_role
+from app.db_role_guard import DATABASE_ROLE_CHECK_SQL, assert_least_privilege_database_role
 from app.routers import auth, schools, users, students, fees, payments, portal, paynow, results, notifications, platform_audit, platform_access, platform_staff, school_staff, school_admin, attendance, timetable, classes, parent_teacher, homework
 
 logger = logging.getLogger("chikoro.security")
@@ -22,18 +22,7 @@ try:
     if settings.database_role_guard_enabled and engine.dialect.name != "postgresql":
         raise RuntimeError("DATABASE_ROLE_GUARD_ENABLED requires PostgreSQL")
     with engine.connect() as connection:
-        role = connection.execute(text("""
-            select current_user,
-                   coalesce((select rolsuper from pg_roles where rolname = current_user), false),
-                   coalesce((select rolbypassrls from pg_roles where rolname = current_user), false),
-                   exists (
-                       select 1
-                       from pg_roles as privileged
-                       where (privileged.rolsuper or privileged.rolbypassrls)
-                         and privileged.rolname <> current_user
-                         and pg_has_role(current_user, privileged.oid, 'MEMBER')
-                   )
-        """)).one()
+        role = connection.execute(text(DATABASE_ROLE_CHECK_SQL)).one()
         logger.warning(
             "database_role_check user=%s superuser=%s bypass_rls=%s privileged_membership=%s",
             role[0], role[1], role[2], role[3],
