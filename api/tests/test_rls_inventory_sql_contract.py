@@ -1,11 +1,8 @@
 """Contract tests for the read-only PostgreSQL RLS inventory export."""
 from pathlib import Path
-import re
 import unittest
 
-
 SQL_PATH = Path(__file__).resolve().parents[2] / "scripts" / "export_rls_inventory.sql"
-
 
 class RlsInventorySqlContractTests(unittest.TestCase):
     @classmethod
@@ -13,13 +10,9 @@ class RlsInventorySqlContractTests(unittest.TestCase):
         cls.sql = SQL_PATH.read_text(encoding="utf-8").lower()
 
     def test_exports_every_runtime_role_security_flag(self):
-        for key, column in (
-            ("superuser", "rolsuper"),
-            ("bypass_rls", "rolbypassrls"),
-            ("can_login", "rolcanlogin"),
-            ("createdb", "rolcreatedb"),
-            ("createrole", "rolcreaterole"),
-        ):
+        for key, column in (("superuser", "rolsuper"), ("bypass_rls", "rolbypassrls"),
+                            ("can_login", "rolcanlogin"), ("createdb", "rolcreatedb"),
+                            ("createrole", "rolcreaterole")):
             with self.subTest(key=key):
                 self.assertIn(f"'{key}', r.{column}", self.sql)
 
@@ -29,16 +22,10 @@ class RlsInventorySqlContractTests(unittest.TestCase):
 
     def test_missing_runtime_role_is_explicit_and_metadata_is_null(self):
         self.assertIn("'exists', false", self.sql)
-        for key in (
-            "superuser",
-            "bypass_rls",
-            "can_login",
-            "createdb",
-            "createrole",
-            "member_of_privileged_role",
-        ):
+        for key in ("superuser", "bypass_rls", "can_login", "createdb", "createrole",
+                    "member_of_privileged_role"):
             with self.subTest(key=key):
-                self.assertRegex(self.sql, rf"'{key}', null")
+                self.assertIn(f"'{key}', null", self.sql)
 
     def test_browser_role_schema_and_table_privileges_remain_in_export(self):
         self.assertIn("has_schema_privilege('anon', 'public', 'create')", self.sql)
@@ -48,11 +35,12 @@ class RlsInventorySqlContractTests(unittest.TestCase):
             self.assertIn(f"has_table_privilege('authenticated', t.oid, '{privilege}')", self.sql)
 
     def test_export_contains_no_mutating_sql_statements(self):
-        uncommented = re.sub(r"--[^\\n]*", "", self.sql)
-        self.assertIsNone(
-            re.search(r"(?im)^\\s*(insert|update|delete|alter|create|drop|grant|revoke|truncate)\\b", uncommented)
-        )
-
+        uncommented = "\n".join(line.split("--", 1)[0] for line in self.sql.splitlines())
+        mutating = {"insert", "update", "delete", "alter", "create", "drop", "grant", "revoke", "truncate"}
+        for line in uncommented.splitlines():
+            tokens = line.strip().split()
+            if tokens:
+                self.assertNotIn(tokens[0].rstrip("("), mutating)
 
 if __name__ == "__main__":
     unittest.main()
