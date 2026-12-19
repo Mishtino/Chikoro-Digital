@@ -13,6 +13,7 @@ from typing import Any
 
 BROWSER_ROLES = ("anon", "authenticated")
 PRIVILEGES = ("select", "insert", "update", "delete")
+RUNTIME_BOOLEAN_FIELDS = ("superuser", "bypass_rls", "can_login", "member_of_privileged_role")
 
 
 def audit_inventory(payload: dict[str, Any]) -> dict[str, Any]:
@@ -74,8 +75,22 @@ def audit_inventory(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError('Inventory must contain a "runtime_role" object.')
     if runtime.get("exists") is not True:
         findings.append({"severity": "critical", "table": "*", "code": "runtime_role_missing"})
-    elif runtime.get("bypass_rls") is not False:
-        findings.append({"severity": "critical", "table": "*", "code": "runtime_role_bypass_or_unverified"})
+    else:
+        for field in RUNTIME_BOOLEAN_FIELDS:
+            if not isinstance(runtime.get(field), bool):
+                raise ValueError(f"runtime_role.{field} must be a boolean when the role exists.")
+        if runtime["superuser"]:
+            findings.append({"severity": "critical", "table": "*", "code": "runtime_role_superuser"})
+        if runtime["bypass_rls"]:
+            findings.append({"severity": "critical", "table": "*", "code": "runtime_role_bypass_rls"})
+        if not runtime["can_login"]:
+            findings.append({"severity": "critical", "table": "*", "code": "runtime_role_cannot_login"})
+        if runtime["member_of_privileged_role"]:
+            findings.append({
+                "severity": "critical",
+                "table": "*",
+                "code": "runtime_role_privileged_membership",
+            })
 
     critical = sum(item["severity"] == "critical" for item in findings)
     warnings = sum(item["severity"] == "warning" for item in findings)
