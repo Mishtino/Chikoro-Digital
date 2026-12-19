@@ -48,14 +48,33 @@ SELECT jsonb_build_object(
         'authenticated_create', has_schema_privilege('authenticated', 'public', 'CREATE')
     ),
     'runtime_role',
-    jsonb_build_object(
-        'exists', EXISTS (
-            SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime'
-        ),
-        'bypass_rls', (
-            SELECT r.rolbypassrls
+    COALESCE(
+        (
+            SELECT jsonb_build_object(
+                'exists', true,
+                'superuser', r.rolsuper,
+                'bypass_rls', r.rolbypassrls,
+                'can_login', r.rolcanlogin,
+                'createdb', r.rolcreatedb,
+                'createrole', r.rolcreaterole,
+                'member_of_privileged_role', EXISTS (
+                    SELECT 1
+                    FROM pg_roles AS privileged
+                    WHERE (privileged.rolsuper OR privileged.rolbypassrls)
+                      AND pg_has_role(r.oid, privileged.oid, 'MEMBER')
+                )
+            )
             FROM pg_roles AS r
             WHERE r.rolname = 'chikoro_runtime'
+        ),
+        jsonb_build_object(
+            'exists', false,
+            'superuser', null,
+            'bypass_rls', null,
+            'can_login', null,
+            'createdb', null,
+            'createrole', null,
+            'member_of_privileged_role', null
         )
     )
 ) AS inventory;
