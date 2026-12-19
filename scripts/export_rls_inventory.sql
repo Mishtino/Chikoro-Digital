@@ -42,6 +42,11 @@ SELECT jsonb_build_object(
         (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.table_name) FROM table_inventory AS i),
         '[]'::jsonb
     ),
+    'schema_privileges',
+    jsonb_build_object(
+        'anon_create', has_schema_privilege('anon', 'public', 'CREATE'),
+        'authenticated_create', has_schema_privilege('authenticated', 'public', 'CREATE')
+    ),
     'runtime_role',
     jsonb_build_object(
         'exists', EXISTS (
