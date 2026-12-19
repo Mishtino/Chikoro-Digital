@@ -61,6 +61,7 @@ def audit_migration_ledger(
     applied_migrations: list[dict[str, Any] | str],
     allowed_baseline_versions: tuple[str, ...] | list[str] = (),
     version_aliases: dict[str, str] | None = None,
+    require_migration_names: bool = False,
 ) -> dict[str, Any]:
     repository_versions = discover_repository_versions(repository_root)
     repository_names = discover_repository_migration_names(repository_root)
@@ -75,7 +76,7 @@ def audit_migration_ledger(
             # Version-only entries remain a supported legacy input format;
             # there is no ledger name available to compare for those entries.
             value = migration
-            applied_names.append("")
+            applied_names.append(None if require_migration_names else "")
         applied_versions.append(_validated_version(value))
 
     baseline_versions = [_validated_version(version) for version in allowed_baseline_versions]
@@ -187,6 +188,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Explicitly acknowledge an environment baseline absent from repository SQL files.",
     )
     parser.add_argument(
+        "--require-migration-names",
+        action="store_true",
+        help="Fail when ledger entries omit migration names (recommended for release gates).",
+    )
+    parser.add_argument(
         "--map-version",
         action="append",
         default=[],
@@ -210,7 +216,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"Duplicate mapping for applied version: {source}")
             aliases[source] = target
         result = audit_migration_ledger(
-            args.repository_root, migrations, args.allow_baseline_version, aliases
+            args.repository_root,
+            migrations,
+            args.allow_baseline_version,
+            aliases,
+            require_migration_names=args.require_migration_names,
         )
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         print(json.dumps({"clean": False, "error": str(exc)}, indent=2), file=sys.stderr)
