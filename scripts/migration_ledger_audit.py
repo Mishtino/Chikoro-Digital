@@ -42,6 +42,20 @@ def discover_repository_versions(repository_root: Path) -> list[str]:
     return versions
 
 
+def discover_repository_migration_names(repository_root: Path) -> dict[str, str]:
+    migration_dir = repository_root / "supabase" / "migrations"
+    if not migration_dir.is_dir():
+        raise FileNotFoundError(f"Migration directory not found: {migration_dir}")
+
+    names: dict[str, str] = {}
+    for path in sorted(migration_dir.glob("*.sql")):
+        match = VERSION_RE.fullmatch(path.name)
+        if not match:
+            raise ValueError(f"Migration filename must start with a 14-digit version: {path.name}")
+        names[match.group("version")] = path.stem[15:]
+    return names
+
+
 def audit_migration_ledger(
     repository_root: Path,
     applied_migrations: list[dict[str, Any] | str],
@@ -49,9 +63,19 @@ def audit_migration_ledger(
     version_aliases: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     repository_versions = discover_repository_versions(repository_root)
+    repository_names = discover_repository_migration_names(repository_root)
     applied_versions: list[str] = []
+    applied_names: list[str | None] = []
     for migration in applied_migrations:
-        value = migration.get("version") if isinstance(migration, dict) else migration
+        if isinstance(migration, dict):
+            value = migration.get("version")
+            name = migration.get("name")
+            applied_names.append(name if isinstance(name, str) and name.strip() else None)
+        else:
+            # Version-only entries remain a supported legacy input format;
+            # there is no ledger name available to compare for those entries.
+            value = migration
+            applied_names.append("")
         applied_versions.append(_validated_version(value))
 
     baseline_versions = [_validated_version(version) for version in allowed_baseline_versions]
@@ -103,6 +127,26 @@ def audit_migration_ledger(
     )
     pending_repository = sorted(repository_set - set(canonical_applied))
     out_of_order = canonical_applied != sorted(canonical_applied)
+    migration_name_mismatches: list[dict[str, str]] = []
+    missing_applied_migration_names: list[str] = []
+    for applied_version, applied_name in zip(applied_versions, applied_names):
+        if applied_version in allowed:
+            continue
+        canonical_version = aliases.get(applied_version, applied_version)
+        expected_name = repository_names.get(canonical_version)
+        if expected_name is None:
+            continue
+        if applied_name == "":
+            continue
+        if applied_name is None:
+            missing_applied_migration_names.append(applied_version)
+        elif applied_name != expected_name:
+            migration_name_mismatches.append({
+                "applied_version": applied_version,
+                "repository_version": canonical_version,
+                "applied_name": applied_name,
+                "repository_name": expected_name,
+            })
 
     return {
         "clean": not (
@@ -112,6 +156,8 @@ def audit_migration_ledger(
             or pending_repository
             or unused_mappings
             or out_of_order
+            or migration_name_mismatches
+            or missing_applied_migration_names
         ),
         "repository_versions": sorted(repository_versions),
         "applied_versions": applied_versions,
@@ -124,6 +170,8 @@ def audit_migration_ledger(
         "unknown_applied_versions": unknown_applied,
         "pending_repository_versions": pending_repository,
         "unused_version_mappings": unused_mappings,
+        "migration_name_mismatches": migration_name_mismatches,
+        "missing_applied_migration_names": sorted(missing_applied_migration_names),
         "applied_repository_order_is_monotonic": not out_of_order,
     }
 

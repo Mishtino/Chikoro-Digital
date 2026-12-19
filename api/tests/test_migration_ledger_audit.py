@@ -89,6 +89,45 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         self.assertFalse(result["clean"])
         self.assertEqual(result["duplicate_applied_versions"], ["20261104074727"])
 
+
+    def test_applied_migration_name_mismatch_fails_closed(self):
+        ledger = [dict(item) for item in PRODUCTION_LEDGER]
+        ledger[1]["name"] = "unexpected_migration_name"
+        result = audit_migration_ledger(self.root, ledger)
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["migration_name_mismatches"], [{
+            "applied_version": "20261104082848",
+            "repository_version": "20261104082848",
+            "applied_name": "unexpected_migration_name",
+            "repository_name": "lock_down_public_data_api",
+        }])
+
+    def test_missing_applied_migration_name_fails_closed(self):
+        ledger = [dict(item) for item in PRODUCTION_LEDGER]
+        del ledger[2]["name"]
+        result = audit_migration_ledger(self.root, ledger)
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["missing_applied_migration_names"], ["20261104082933"])
+
+    def test_version_only_ledger_entries_remain_supported(self):
+        result = audit_migration_ledger(
+            self.root, [item["version"] for item in PRODUCTION_LEDGER]
+        )
+        self.assertTrue(result["clean"])
+        self.assertEqual(result["missing_applied_migration_names"], [])
+
+    def test_restamped_staging_name_must_match_mapped_repository_migration(self):
+        ledger = [dict(item) for item in STAGING_LEDGER]
+        ledger[2]["name"] = "different_migration"
+        result = audit_migration_ledger(
+            self.root,
+            ledger,
+            allowed_baseline_versions=("20261118061807",),
+            version_aliases=STAGING_VERSION_MAP,
+        )
+        self.assertFalse(result["clean"])
+        self.assertEqual(result["migration_name_mismatches"][0]["applied_version"], "20261118061818")
+
     def test_non_monotonic_ledger_order_fails_closed(self):
         result = audit_migration_ledger(self.root, [PRODUCTION_LEDGER[1], PRODUCTION_LEDGER[0]])
         self.assertFalse(result["clean"])
