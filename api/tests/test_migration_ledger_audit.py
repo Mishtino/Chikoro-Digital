@@ -190,7 +190,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
             ])
         self.assertEqual(exit_code, 2)
         self.assertEqual(stdout.getvalue(), "")
-        self.assertIn("error", json.loads(stderr))
+        self.assertIn("error", json.loads(stderr.getvalue()))
 
 
 if __name__ == "__main__":
