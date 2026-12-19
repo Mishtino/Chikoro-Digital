@@ -1,8 +1,11 @@
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.migration_ledger_audit import audit_migration_ledger
+from scripts.migration_ledger_audit import audit_migration_ledger, main
 
 
 PRODUCTION_LEDGER = [
@@ -41,7 +44,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
             ("20261104082933", "add_verified_guardian_link_foundation"),
             ("20261104083032", "add_guardian_activation_fields"),
         ):
-            (migrations / f"{version}_{name}.sql").write_text("-- fixture\n", encoding="utf-8")
+            (migrations / f"{version}_{name}.sql").write_text("-- fixture\\n", encoding="utf-8")
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -126,7 +129,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
 
     def test_duplicate_repository_versions_are_rejected(self):
         migrations = self.root / "supabase" / "migrations"
-        (migrations / "20261104074727_duplicate.sql").write_text("-- duplicate\n", encoding="utf-8")
+        (migrations / "20261104074727_duplicate.sql").write_text("-- duplicate\\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Duplicate repository migration versions"):
             audit_migration_ledger(self.root, PRODUCTION_LEDGER)
 
@@ -143,6 +146,51 @@ class MigrationLedgerAuditTests(unittest.TestCase):
                 self.root, PRODUCTION_LEDGER,
                 version_aliases={"20261104074727": "20261104082848"},
             )
+
+    def _run_cli(self, ledger_payload, *extra_args):
+        ledger_path = self.root / "ledger.json"
+        ledger_path.write_text(json.dumps(ledger_payload), encoding="utf-8")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = main([
+                "--repository-root", str(self.root),
+                "--ledger-json", str(ledger_path),
+                *extra_args,
+            ])
+        return exit_code, stdout.getvalue(), stderr.getvalue()
+
+    def test_cli_returns_zero_and_json_for_clean_production_ledger(self):
+        exit_code, stdout, stderr = self._run_cli({"migrations": PRODUCTION_LEDGER})
+        self.assertEqual(exit_code, 0)
+        self.assertTrue(json.loads(stdout)["clean"])
+        self.assertEqual(stderr, "")
+
+    def test_cli_returns_one_for_valid_but_incomplete_ledger(self):
+        exit_code, stdout, _ = self._run_cli({"migrations": PRODUCTION_LEDGER[:-1]})
+        self.assertEqual(exit_code, 1)
+        self.assertFalse(json.loads(stdout)["clean"])
+
+    def test_cli_returns_two_for_invalid_mapping_arguments(self):
+        exit_code, stdout, stderr = self._run_cli(
+            {"migrations": STAGING_LEDGER},
+            "--map-version", "not-a-valid-mapping",
+        )
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("Invalid --map-version value", stderr)
+
+    def test_cli_returns_two_for_malformed_ledger_json(self):
+        ledger_path = self.root / "ledger.json"
+        ledger_path.write_text("{invalid json", encoding="utf-8")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            exit_code = main([
+                "--repository-root", str(self.root),
+                "--ledger-json", str(ledger_path),
+            ])
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("error", json.loads(stderr))
 
 
 if __name__ == "__main__":
