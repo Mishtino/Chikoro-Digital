@@ -1,5 +1,4 @@
 """Read-only preflight comparing repository Supabase migrations with an exported ledger.
-
 This tool never connects to a database and never applies or changes migrations.
 Pass JSON shaped as {"migrations": [{"version": "...", "name": "..."}]}.
 Environment-specific baseline versions must be allowlisted, and restamped
@@ -61,6 +60,22 @@ def audit_migration_ledger(
         for source, target in (version_aliases or {}).items()
     }
     repository_set = set(repository_versions)
+
+    # A canonical repository version must never be reclassified as an
+    # environment baseline or redirected through an alias. Doing so could
+    # make an applied migration disappear from the canonical comparison.
+    baseline_collisions = sorted(allowed & repository_set)
+    if baseline_collisions:
+        raise ValueError(
+            "Baseline versions cannot overlap repository migrations: "
+            + ", ".join(baseline_collisions)
+        )
+    alias_source_collisions = sorted(set(aliases) & repository_set)
+    if alias_source_collisions:
+        raise ValueError(
+            "Mapping sources cannot overlap repository migrations: "
+            + ", ".join(alias_source_collisions)
+        )
     if any(target not in repository_set for target in aliases.values()):
         raise ValueError("Every version mapping target must exist in repository migrations.")
     if set(aliases) & allowed:
