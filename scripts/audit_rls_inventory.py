@@ -55,6 +55,20 @@ def audit_inventory(payload: dict[str, Any]) -> dict[str, Any]:
                         "code": f"{role}_{privilege}_grant",
                     })
 
+    schema_privileges = payload.get("schema_privileges")
+    if not isinstance(schema_privileges, dict) or any(
+        not isinstance(schema_privileges.get(key), bool)
+        for key in ("anon_create", "authenticated_create")
+    ):
+        raise ValueError('Inventory must define boolean anon_create and authenticated_create schema privileges.')
+    for role in BROWSER_ROLES:
+        if schema_privileges[f"{role}_create"]:
+            findings.append({
+                "severity": "critical",
+                "table": "public schema",
+                "code": f"{role}_schema_create_grant",
+            })
+
     runtime = payload.get("runtime_role")
     if not isinstance(runtime, dict):
         raise ValueError('Inventory must contain a "runtime_role" object.')
