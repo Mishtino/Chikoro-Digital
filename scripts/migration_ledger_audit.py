@@ -54,7 +54,13 @@ def audit_migration_ledger(
         value = migration.get("version") if isinstance(migration, dict) else migration
         applied_versions.append(_validated_version(value))
 
-    allowed = {_validated_version(version) for version in allowed_baseline_versions}
+    baseline_versions = [_validated_version(version) for version in allowed_baseline_versions]
+    duplicate_baselines = sorted(
+        version for version, count in Counter(baseline_versions).items() if count > 1
+    )
+    if duplicate_baselines:
+        raise ValueError("Duplicate baseline versions: " + ", ".join(duplicate_baselines))
+    allowed = set(baseline_versions)
     aliases = {
         _validated_version(source): _validated_version(target)
         for source, target in (version_aliases or {}).items()
