@@ -81,5 +81,22 @@ class LocalDatabaseGuardTests(unittest.TestCase):
             run.assert_not_called()
 
 
+    def test_rejects_noncanonical_loopback_aliases(self):
+        # The rehearsal allowlist intentionally accepts only literal 127.0.0.1
+        # or localhost. Alternate numeric, abbreviated, IPv6 and trailing-dot
+        # spellings must not be treated as equivalent loopback targets.
+        urls = (
+            "postgresql://user:pass@[::1]:55432/chikoro_local",
+            "postgresql://user:pass@[::ffff:127.0.0.1]:55432/chikoro_local",
+            "postgresql://user:pass@2130706433:55432/chikoro_local",
+            "postgresql://user:pass@127.1:55432/chikoro_local",
+            "postgresql://user:pass@localhost.:55432/chikoro_local",
+            "postgresql://user:pass@127.0.0.1.evil.example:55432/chikoro_local",
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertFalse(validate_database_url(url)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
