@@ -189,7 +189,7 @@ class MigrationLedgerAuditTests(unittest.TestCase):
                 "--ledger-json", str(ledger_path),
             ])
         self.assertEqual(exit_code, 2)
-        self.assertEqual(stdout, "")
+        self.assertEqual(stdout.getvalue(), "")
         self.assertIn("error", json.loads(stderr))
 
 
