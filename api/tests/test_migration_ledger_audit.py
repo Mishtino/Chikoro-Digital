@@ -128,6 +128,21 @@ class MigrationLedgerAuditTests(unittest.TestCase):
             [item["version"] for item in PRODUCTION_LEDGER],
         )
 
+    def test_strict_name_mode_requires_names_for_environment_baselines(self):
+        ledger = [dict(item) for item in STAGING_LEDGER]
+        del ledger[0]["name"]
+        result = audit_migration_ledger(
+            self.root,
+            ledger,
+            allowed_baseline_versions=("20261118061807",),
+            version_aliases=STAGING_VERSION_MAP,
+            require_migration_names=True,
+        )
+        self.assertFalse(result["clean"])
+        self.assertEqual(
+            result["missing_applied_migration_names"], ["20261118061807"]
+        )
+
     def test_restamped_staging_name_must_match_mapped_repository_migration(self):
         ledger = [dict(item) for item in STAGING_LEDGER]
         ledger[2]["name"] = "different_migration"

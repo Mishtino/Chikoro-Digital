@@ -131,17 +131,18 @@ def audit_migration_ledger(
     migration_name_mismatches: list[dict[str, str]] = []
     missing_applied_migration_names: list[str] = []
     for applied_version, applied_name in zip(applied_versions, applied_names):
+        # Strict mode requires identity metadata for every ledger row, including
+        # environment-specific baselines that have no repository filename to compare.
+        if applied_name is None:
+            missing_applied_migration_names.append(applied_version)
+            continue
         if applied_version in allowed:
             continue
         canonical_version = aliases.get(applied_version, applied_version)
         expected_name = repository_names.get(canonical_version)
-        if expected_name is None:
+        if expected_name is None or applied_name == "":
             continue
-        if applied_name == "":
-            continue
-        if applied_name is None:
-            missing_applied_migration_names.append(applied_version)
-        elif applied_name != expected_name:
+        if applied_name != expected_name:
             migration_name_mismatches.append({
                 "applied_version": applied_version,
                 "repository_version": canonical_version,
