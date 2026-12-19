@@ -55,6 +55,11 @@ jobs:
           ENV: test
           DEBUG: "false"
         run: python -m pytest -q api/tests
+      - name: Verify runtime-role privilege query against real PostgreSQL role membership
+        env:
+          DATABASE_URL: postgresql://chikoro_local:local_only_change_me@127.0.0.1:55432/chikoro_local
+          CHIKORO_REHEARSAL_RUNTIME_ROLE_GUARD: "yes"
+        run: python scripts/rehearse_runtime_role_guard.py
       - name: Rehearse verified identity bootstrap under isolated PostgreSQL RLS
         env:
           ENV: test
