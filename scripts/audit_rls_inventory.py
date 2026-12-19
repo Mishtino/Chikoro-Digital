@@ -13,7 +13,7 @@ from typing import Any
 
 BROWSER_ROLES = ("anon", "authenticated")
 PRIVILEGES = ("select", "insert", "update", "delete")
-RUNTIME_BOOLEAN_FIELDS = ("superuser", "bypass_rls", "can_login", "member_of_privileged_role")
+RUNTIME_BOOLEAN_FIELDS = ("superuser", "bypass_rls", "can_login", "createdb", "createrole", "member_of_privileged_role")
 
 
 def audit_inventory(payload: dict[str, Any]) -> dict[str, Any]:
@@ -85,6 +85,10 @@ def audit_inventory(payload: dict[str, Any]) -> dict[str, Any]:
             findings.append({"severity": "critical", "table": "*", "code": "runtime_role_bypass_rls"})
         if not runtime["can_login"]:
             findings.append({"severity": "critical", "table": "*", "code": "runtime_role_cannot_login"})
+        if runtime["createdb"]:
+            findings.append({"severity": "critical", "table": "*", "code": "runtime_role_createdb"})
+        if runtime["createrole"]:
+            findings.append({"severity": "critical", "table": "*", "code": "runtime_role_createrole"})
         if runtime["member_of_privileged_role"]:
             findings.append({
                 "severity": "critical",
