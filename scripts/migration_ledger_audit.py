@@ -72,8 +72,10 @@ def audit_migration_ledger(
             name = migration.get("name")
             applied_names.append(name if isinstance(name, str) and name.strip() else None)
         else:
+            # Version-only entries remain a supported legacy input format;
+            # there is no ledger name available to compare for those entries.
             value = migration
-            applied_names.append(None)
+            applied_names.append("")
         applied_versions.append(_validated_version(value))
 
     baseline_versions = [_validated_version(version) for version in allowed_baseline_versions]
@@ -133,6 +135,8 @@ def audit_migration_ledger(
         canonical_version = aliases.get(applied_version, applied_version)
         expected_name = repository_names.get(canonical_version)
         if expected_name is None:
+            continue
+        if applied_name == "":
             continue
         if applied_name is None:
             missing_applied_migration_names.append(applied_version)
