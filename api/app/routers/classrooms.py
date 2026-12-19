@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps_supabase import SupabasePrincipal, require_supabase_roles
+from app.models.class_assignment import ClassTeacherAssignment
 from app.models.classroom import ClassroomSession, ClassroomSettings
+from app.models.student import Student
 from app.services.classroom_access import require_classroom_host, require_classroom_student
 
 router = APIRouter(prefix="/classrooms", tags=["classrooms"])
@@ -78,10 +80,34 @@ def list_classrooms(
     db: Session = Depends(get_db),
 ):
     sid = school_id(principal)
-    rows = db.query(ClassroomSession).filter(
+    query = db.query(ClassroomSession).filter(
         ClassroomSession.school_id == sid,
         ClassroomSession.status.in_(("scheduled", "live")),
-    ).order_by(ClassroomSession.starts_at).limit(100).all()
+    )
+
+    # Apply the caller's current class assignment/enrolment in SQL before LIMIT.
+    # Otherwise 100 earlier sessions for other classes can crowd out the caller's
+    # authorized sessions, and the application needlessly loads unauthorized rows.
+    if principal.role == "teacher":
+        authorized_class = db.query(ClassTeacherAssignment.id).filter(
+            ClassTeacherAssignment.school_id == sid,
+            ClassTeacherAssignment.teacher_user_id == principal.user_id,
+            ClassTeacherAssignment.class_name == ClassroomSession.class_name,
+            ClassTeacherAssignment.is_active.is_(True),
+        ).exists()
+        query = query.filter(authorized_class)
+    elif principal.role == "student":
+        authorized_class = db.query(Student.id).filter(
+            Student.school_id == sid,
+            Student.portal_user_id == principal.user_id,
+            Student.form == ClassroomSession.class_name,
+            Student.status == "active",
+        ).exists()
+        query = query.filter(authorized_class)
+    else:
+        raise HTTPException(status_code=403, detail="Classroom access denied")
+
+    rows = query.order_by(ClassroomSession.starts_at).limit(100).all()
     visible = []
     for row in rows:
         try:
