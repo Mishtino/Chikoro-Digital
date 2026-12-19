@@ -55,6 +55,8 @@ SELECT jsonb_build_object(
                 'superuser', r.rolsuper,
                 'bypass_rls', r.rolbypassrls,
                 'can_login', r.rolcanlogin,
+                'createdb', r.rolcreatedb,
+                'createrole', r.rolcreaterole,
                 'member_of_privileged_role', EXISTS (
                     SELECT 1
                     FROM pg_roles AS privileged
@@ -70,6 +72,8 @@ SELECT jsonb_build_object(
             'superuser', null,
             'bypass_rls', null,
             'can_login', null,
+            'createdb', null,
+            'createrole', null,
             'member_of_privileged_role', null
         )
     )
