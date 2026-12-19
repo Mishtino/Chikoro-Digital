@@ -109,6 +109,13 @@ class MigrationLedgerAuditTests(unittest.TestCase):
         self.assertFalse(result["clean"])
         self.assertEqual(result["missing_applied_migration_names"], ["20261104082933"])
 
+    def test_version_only_ledger_entries_remain_supported(self):
+        result = audit_migration_ledger(
+            self.root, [item["version"] for item in PRODUCTION_LEDGER]
+        )
+        self.assertTrue(result["clean"])
+        self.assertEqual(result["missing_applied_migration_names"], [])
+
     def test_restamped_staging_name_must_match_mapped_repository_migration(self):
         ledger = [dict(item) for item in STAGING_LEDGER]
         ledger[2]["name"] = "different_migration"
