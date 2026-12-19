@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
+from app.db_role_guard import assert_least_privilege_database_role
 from app.routers import auth, schools, users, students, fees, payments, portal, paynow, results, notifications, platform_audit, platform_access, platform_staff, school_staff, school_admin, attendance, timetable, classes, parent_teacher, homework
 
 logger = logging.getLogger("chikoro.security")
@@ -15,8 +16,11 @@ logger = logging.getLogger("chikoro.security")
 
 
 # Record the effective DB role without exposing DATABASE_URL or credentials.
-# This lets operators verify whether the application connection bypasses RLS.
+# When DATABASE_ROLE_GUARD_ENABLED is enabled, fail startup unless PostgreSQL
+# confirms that the application connection is neither superuser nor BYPASSRLS.
 try:
+    if settings.database_role_guard_enabled and engine.dialect.name != "postgresql":
+        raise RuntimeError("DATABASE_ROLE_GUARD_ENABLED requires PostgreSQL")
     with engine.connect() as connection:
         role = connection.execute(text("""
             select current_user,
@@ -27,7 +31,11 @@ try:
             "database_role_check user=%s superuser=%s bypass_rls=%s",
             role[0], role[1], role[2],
         )
-except Exception:
+        if settings.database_role_guard_enabled:
+            assert_least_privilege_database_role(role[0], role[1], role[2])
+except Exception as exc:
+    if settings.database_role_guard_enabled:
+        raise RuntimeError("Database role security guard rejected the application connection") from exc
     logger.exception("database_role_check_failed")
 
 
