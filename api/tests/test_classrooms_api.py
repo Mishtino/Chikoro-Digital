@@ -142,3 +142,50 @@ def test_classroom_listing_rechecks_revoked_assignment_and_enrolment(
         assert client.get("/classrooms").json() == []
     finally:
         app.dependency_overrides.pop(get_supabase_principal, None)
+
+
+def test_student_class_transfer_revokes_previous_class_sessions(
+    client, db_session, seed_two_schools
+):
+    """A learner loses access to the old class sessions after a form transfer."""
+    school = seed_two_schools["s1"]
+    learner = User(
+        email="vc-transfer-student@test.invalid", full_name="Transfer Student",
+        password_hash="unused", role="student", school_id=school.id,
+        is_active=True,
+    )
+    db_session.add(learner)
+    db_session.flush()
+    student = Student(
+        school_id=school.id, student_number="VC-TRANSFER-1",
+        first_name="Transfer", last_name="Learner", form="Form 4B",
+        status="active", portal_user_id=learner.id,
+    )
+    session = ClassroomSession(
+        school_id=school.id, class_name="Form 4B",
+        host_user_id=seed_two_schools["u1"].id,
+        created_by_user_id=seed_two_schools["u1"].id,
+        mode="embedded", provider="jitsi",
+        starts_at=datetime.now(timezone.utc) + timedelta(days=3),
+        ends_at=datetime.now(timezone.utc) + timedelta(days=3, hours=1),
+        status="scheduled",
+    )
+    db_session.add_all([student, session])
+    db_session.commit()
+
+    def authenticated():
+        return SupabasePrincipal(
+            UUID(int=learner.id), learner.id, learner.school_id,
+            learner.role, bool(learner.is_admin)
+        )
+
+    app.dependency_overrides[get_supabase_principal] = authenticated
+    try:
+        assert [row["id"] for row in client.get("/classrooms").json()] == [session.id]
+
+        student.form = "Form 4C"
+        db_session.commit()
+
+        assert client.get("/classrooms").json() == []
+    finally:
+        app.dependency_overrides.pop(get_supabase_principal, None)
