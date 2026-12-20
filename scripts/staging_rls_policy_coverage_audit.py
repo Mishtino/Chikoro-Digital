@@ -35,12 +35,18 @@ SELECT
         OR has_table_privilege('anon', c.oid, 'INSERT')
         OR has_table_privilege('anon', c.oid, 'UPDATE')
         OR has_table_privilege('anon', c.oid, 'DELETE')
+        OR has_table_privilege('anon', c.oid, 'TRUNCATE')
+        OR has_table_privilege('anon', c.oid, 'REFERENCES')
+        OR has_table_privilege('anon', c.oid, 'TRIGGER')
     ) AS anon_has_table_privileges,
     (
         has_table_privilege('authenticated', c.oid, 'SELECT')
         OR has_table_privilege('authenticated', c.oid, 'INSERT')
         OR has_table_privilege('authenticated', c.oid, 'UPDATE')
         OR has_table_privilege('authenticated', c.oid, 'DELETE')
+        OR has_table_privilege('authenticated', c.oid, 'TRUNCATE')
+        OR has_table_privilege('authenticated', c.oid, 'REFERENCES')
+        OR has_table_privilege('authenticated', c.oid, 'TRIGGER')
     ) AS authenticated_has_table_privileges,
     (
         has_table_privilege('service_role', c.oid, 'SELECT')
@@ -56,6 +62,9 @@ SELECT
             OR has_table_privilege('chikoro_runtime', c.oid, 'INSERT')
             OR has_table_privilege('chikoro_runtime', c.oid, 'UPDATE')
             OR has_table_privilege('chikoro_runtime', c.oid, 'DELETE')
+        OR has_table_privilege('chikoro_runtime', c.oid, 'TRUNCATE')
+        OR has_table_privilege('chikoro_runtime', c.oid, 'REFERENCES')
+        OR has_table_privilege('chikoro_runtime', c.oid, 'TRIGGER')
          )
          ELSE false
     END AS runtime_role_has_table_privileges

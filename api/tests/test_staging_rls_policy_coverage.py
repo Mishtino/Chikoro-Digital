@@ -82,6 +82,15 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertFalse(disabled_rls["passed"])
         self.assertEqual(disabled_rls["rls_disabled_tables"], ["profiles"])
 
+    def test_catalog_query_checks_non_rls_privileges_for_tenant_roles(self):
+        for role in ("anon", "authenticated", "chikoro_runtime"):
+            for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER"):
+                with self.subTest(role=role, privilege=privilege):
+                    self.assertIn(
+                        f"has_table_privilege('{role}', c.oid, '{privilege}')",
+                        RLS_COVERAGE_SQL,
+                    )
+
     @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
     def test_inventory_runs_in_read_only_transaction_and_rolls_back(self, connect):
         connection = MagicMock()
