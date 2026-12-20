@@ -105,6 +105,10 @@ def evaluate_coverage(rows: list[dict]) -> dict:
             row["anon_has_table_privileges"] or row["authenticated_has_table_privileges"]
         )
     )
+    runtime_grants_without_policies = sorted(
+        row["table_name"] for row in rows
+        if row["policy_count"] == 0 and row["runtime_role_has_table_privileges"]
+    )
     runtime_role_exists = bool(rows) and all(row["runtime_role_exists"] for row in rows)
     return {
         "table_count": len(rows),
@@ -112,6 +116,7 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         "force_rls_disabled_tables": force_rls_disabled,
         "tables_without_policies": without_policies,
         "client_grants_without_policies": client_grants_without_policies,
+        "runtime_grants_without_policies": runtime_grants_without_policies,
         "service_role_grant_tables": sorted(
             row["table_name"] for row in rows if row["service_role_has_table_privileges"]
         ),
@@ -120,7 +125,7 @@ def evaluate_coverage(rows: list[dict]) -> dict:
             row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
         ),
         "passed": bool(rows) and runtime_role_exists and not rls_disabled
-        and not client_grants_without_policies,
+        and not client_grants_without_policies and not runtime_grants_without_policies,
         "limitations": [
             "Policy count does not validate policy predicates or cross-school isolation.",
             "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
