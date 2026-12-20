@@ -23,7 +23,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         )
 
     def row(self, name, *, policies=0, anon=False, authenticated=False,
-            service=True, runtime=False, runtime_grant=False, rls=True, force=False):
+            service=True, runtime=False, runtime_grant=False, elevated=False, rls=True, force=False):
         return {
             "table_name": name,
             "rls_enabled": rls,
@@ -34,6 +34,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "service_role_has_table_privileges": service,
             "runtime_role_exists": runtime,
             "runtime_role_has_table_privileges": runtime_grant,
+            "runtime_role_has_elevated_privileges": elevated,
         }
 
     def test_requires_exact_staging_target_and_acknowledgement(self):
@@ -82,14 +83,22 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertFalse(disabled_rls["passed"])
         self.assertEqual(disabled_rls["rls_disabled_tables"], ["profiles"])
 
+    def test_elevated_runtime_role_fails_gate(self):
+        result = evaluate_coverage([
+            self.row("profiles", policies=1, runtime=True, elevated=True),
+        ])
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["runtime_role_has_elevated_privileges"])
+
     def test_catalog_query_checks_non_rls_privileges_for_tenant_roles(self):
         for role in ("anon", "authenticated", "chikoro_runtime"):
-            for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER"):
+            for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"):
                 with self.subTest(role=role, privilege=privilege):
                     self.assertIn(
                         f"has_table_privilege('{role}', c.oid, '{privilege}')",
                         RLS_COVERAGE_SQL,
                     )
+        self.assertIn("rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb", RLS_COVERAGE_SQL)
 
     @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
     def test_inventory_runs_in_read_only_transaction_and_rolls_back(self, connect):
