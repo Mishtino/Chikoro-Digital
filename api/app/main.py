@@ -32,14 +32,19 @@ try:
                        where (privileged.rolsuper or privileged.rolbypassrls)
                          and privileged.rolname <> current_user
                          and pg_has_role(current_user, privileged.oid, 'MEMBER')
-                   )
+                   ),
+                   coalesce((select rolcreaterole from pg_roles where rolname = current_user), false),
+                   coalesce((select rolcreatedb from pg_roles where rolname = current_user), false),
+                   coalesce((select rolinherit from pg_roles where rolname = current_user), true)
         """)).one()
         logger.warning(
-            "database_role_check user=%s superuser=%s bypass_rls=%s privileged_membership=%s",
-            role[0], role[1], role[2], role[3],
+            "database_role_check user=%s superuser=%s bypass_rls=%s privileged_membership=%s create_role=%s create_database=%s inherit=%s",
+            role[0], role[1], role[2], role[3], role[4], role[5], role[6],
         )
         if settings.database_role_guard_enabled:
-            assert_least_privilege_database_role(role[0], role[1], role[2], role[3])
+            assert_least_privilege_database_role(
+                role[0], role[1], role[2], role[3], role[4], role[5], role[6]
+            )
 except Exception as exc:
     if settings.database_role_guard_enabled:
         raise RuntimeError("Database role security guard rejected the application connection") from exc

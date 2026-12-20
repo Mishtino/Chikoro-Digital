@@ -22,3 +22,21 @@ class DatabaseRoleGuardTests(unittest.TestCase):
     def test_rejects_membership_in_privileged_role(self):
         with self.assertRaisesRegex(RuntimeError, "belong to a superuser"):
             assert_least_privilege_database_role("chikoro_runtime", False, False, True)
+
+    def test_rejects_createrole(self):
+        with self.assertRaisesRegex(RuntimeError, "CREATEROLE"):
+            assert_least_privilege_database_role(
+                "chikoro_runtime", False, False, False, can_create_roles=True
+            )
+
+    def test_rejects_createdb(self):
+        with self.assertRaisesRegex(RuntimeError, "CREATEDB"):
+            assert_least_privilege_database_role(
+                "chikoro_runtime", False, False, False, can_create_databases=True
+            )
+
+    def test_rejects_inherit_enabled_role(self):
+        with self.assertRaisesRegex(RuntimeError, "NOINHERIT"):
+            assert_least_privilege_database_role(
+                "chikoro_runtime", False, False, False, inherits_roles=True
+            )
