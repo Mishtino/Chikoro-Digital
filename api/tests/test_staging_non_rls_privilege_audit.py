@@ -10,6 +10,7 @@ from scripts.staging_non_rls_privilege_audit import (
     PRIVILEGE_SQL, evaluate, validate_target,
 )
 
+
 class StagingNonRlsPrivilegeAuditTests(unittest.TestCase):
     def setUp(self):
         self.url = "postgresql://audit:secret@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres?sslmode=require"
@@ -31,7 +32,7 @@ class StagingNonRlsPrivilegeAuditTests(unittest.TestCase):
 
     def test_audits_all_non_rls_privileges_for_client_and_runtime_roles(self):
         for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER"):
-            self.assertIn(f"' {privilege}'".strip(), PRIVILEGE_SQL)
+            self.assertIn(f"'{privilege}'", PRIVILEGE_SQL)
         self.assertIn("chikoro_runtime", PRIVILEGE_SQL)
         self.assertIn("c.relkind IN ('r','p')", PRIVILEGE_SQL)
 
@@ -55,6 +56,7 @@ class StagingNonRlsPrivilegeAuditTests(unittest.TestCase):
 
     def test_empty_inventory_fails_closed(self):
         self.assertFalse(evaluate([])["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()
