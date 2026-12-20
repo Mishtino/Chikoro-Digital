@@ -26,6 +26,8 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             service=True, runtime=False, runtime_grant=False, rls=True, force=False):
         return {
             "table_name": name,
+            "table_owner": "postgres",
+            "runtime_role_owns_table": False,
             "rls_enabled": rls,
             "force_rls": force,
             "policy_count": policies,
@@ -49,7 +51,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
 
     def test_service_role_only_table_is_reported_not_misclassified_as_client_exposed(self):
         rows = [
-            self.row("profiles", policies=1, authenticated=True, runtime=True),
+            self.row("profiles", policies=1, authenticated=True, service=False, runtime=True),
             self.row("payments", policies=0, service=True, runtime=True),
         ]
         result = evaluate_coverage(rows)
@@ -65,6 +67,21 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         ])
         self.assertFalse(result["passed"])
         self.assertEqual(result["client_grants_without_policies"], ["payments"])
+
+    def test_runtime_owned_table_requires_force_rls(self):
+        owned_without_force = self.row("payments", policies=1, runtime=True)
+        owned_without_force["table_owner"] = "chikoro_runtime"
+        owned_without_force["runtime_role_owns_table"] = True
+        result = evaluate_coverage([owned_without_force])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["runtime_owned_without_force_rls"], ["payments"])
+
+        owned_with_force = self.row("payments", policies=1, runtime=True, force=True)
+        owned_with_force["table_owner"] = "chikoro_runtime"
+        owned_with_force["runtime_role_owns_table"] = True
+        result = evaluate_coverage([owned_with_force])
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["runtime_owned_without_force_rls"], [])
 
     def test_missing_runtime_role_or_disabled_rls_fails_gate(self):
         missing_role = evaluate_coverage([self.row("profiles", policies=1, runtime=False)])
