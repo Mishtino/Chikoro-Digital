@@ -125,4 +125,84 @@ ALTER TABLE public.payment_allocations
     FOREIGN KEY (school_id, invoice_id)
     REFERENCES public.invoices (school_id, id);
 
+
+-- Composite school foreign keys prevent cross-school links, but they do not
+-- prevent a payment for learner A being allocated to learner B in the same
+-- school. Enforce learner equality on allocation writes and prevent later
+-- parent-row edits from invalidating an existing allocation.
+CREATE FUNCTION public.enforce_payment_allocation_student_match()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $function$
+DECLARE
+    payment_student_id integer;
+    invoice_student_id integer;
+BEGIN
+    IF TG_TABLE_NAME = 'payment_allocations' THEN
+        SELECT student_id INTO payment_student_id
+        FROM public.payments
+        WHERE id = NEW.payment_id AND school_id = NEW.school_id
+        FOR UPDATE;
+
+        SELECT student_id INTO invoice_student_id
+        FROM public.invoices
+        WHERE id = NEW.invoice_id AND school_id = NEW.school_id
+        FOR UPDATE;
+
+        IF payment_student_id IS NULL OR invoice_student_id IS NULL THEN
+            RAISE EXCEPTION 'Payment allocation references a missing or cross-school record'
+                USING ERRCODE = '23503';
+        END IF;
+
+        IF payment_student_id <> invoice_student_id THEN
+            RAISE EXCEPTION 'Payment allocation payment and invoice must belong to the same student'
+                USING ERRCODE = '23514';
+        END IF;
+    ELSIF TG_TABLE_NAME = 'payments' THEN
+        IF EXISTS (
+            SELECT 1
+            FROM public.payment_allocations pa
+            JOIN public.invoices i ON i.id = pa.invoice_id
+            WHERE pa.payment_id = NEW.id
+              AND (pa.school_id <> NEW.school_id
+                   OR i.school_id <> NEW.school_id
+                   OR i.student_id <> NEW.student_id)
+        ) THEN
+            RAISE EXCEPTION 'Payment update would invalidate an existing learner allocation'
+                USING ERRCODE = '23514';
+        END IF;
+    ELSIF TG_TABLE_NAME = 'invoices' THEN
+        IF EXISTS (
+            SELECT 1
+            FROM public.payment_allocations pa
+            JOIN public.payments p ON p.id = pa.payment_id
+            WHERE pa.invoice_id = NEW.id
+              AND (pa.school_id <> NEW.school_id
+                   OR p.school_id <> NEW.school_id
+                   OR p.student_id <> NEW.student_id)
+        ) THEN
+            RAISE EXCEPTION 'Invoice update would invalidate an existing learner allocation'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.enforce_payment_allocation_student_match() FROM PUBLIC;
+
+CREATE TRIGGER trg_payment_allocation_student_match
+BEFORE INSERT OR UPDATE ON public.payment_allocations
+FOR EACH ROW EXECUTE FUNCTION public.enforce_payment_allocation_student_match();
+
+CREATE TRIGGER trg_payment_student_match
+BEFORE UPDATE OF school_id, student_id ON public.payments
+FOR EACH ROW EXECUTE FUNCTION public.enforce_payment_allocation_student_match();
+
+CREATE TRIGGER trg_invoice_student_match
+BEFORE UPDATE OF school_id, student_id ON public.invoices
+FOR EACH ROW EXECUTE FUNCTION public.enforce_payment_allocation_student_match();
+
 COMMIT;

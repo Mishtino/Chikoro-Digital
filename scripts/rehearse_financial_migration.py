@@ -302,6 +302,36 @@ def run():
             else:
                 raise AssertionError(f"Database unexpectedly allowed {label}")
 
+
+        # School-scoped composite foreign keys alone still permit a payment
+        # for one learner to be allocated to another learner in the same school.
+        # The migration's trigger must reject that write and protect existing
+        # allocations from later payment/invoice learner reassignment.
+        def expect_student_match_rejection(label, sql):
+            try:
+                db.execute(sql)
+            except psycopg.errors.CheckViolation as exc:
+                db.rollback()
+                assert "same student" in str(exc) or "invalidate an existing learner allocation" in str(exc), (
+                    f"{label}: unexpected trigger error: {exc}"
+                )
+            else:
+                raise AssertionError(f"Database unexpectedly allowed {label}")
+
+        expect_student_match_rejection(
+            "same-school cross-student allocation",
+            "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) "
+            "VALUES (14, 1, 1, 2, 5)",
+        )
+        expect_student_match_rejection(
+            "payment learner reassignment with an existing allocation",
+            "UPDATE payments SET student_id = 2 WHERE id = 1",
+        )
+        expect_student_match_rejection(
+            "invoice learner reassignment with an existing allocation",
+            "UPDATE invoices SET student_id = 2 WHERE id = 1",
+        )
+
         # References are school-scoped, and NULL references remain repeatable.
         db.execute("""INSERT INTO payments (id, school_id, student_id, amount, reference)
                       VALUES (20, 2, 3, 5, 'PAY-1'), (21, 1, 1, 5, NULL),
