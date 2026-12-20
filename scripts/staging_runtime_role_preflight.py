@@ -29,8 +29,19 @@ SELECT
         FROM pg_roles AS privileged
         WHERE (privileged.rolsuper OR privileged.rolbypassrls)
           AND pg_has_role(current_user, privileged.oid, 'MEMBER')
-    ), ARRAY[]::text[]) AS privileged_memberships
+    ), ARRAY[]::text[]) AS privileged_memberships,
+    login_role.rolsuper AS login_is_superuser,
+    login_role.rolbypassrls AS login_bypasses_rls,
+    login_role.rolinherit AS login_inherits_memberships,
+    login_role.rolcreaterole AS login_can_create_roles,
+    COALESCE((
+        SELECT array_agg(privileged.rolname::text ORDER BY privileged.rolname)
+        FROM pg_roles AS privileged
+        WHERE (privileged.rolsuper OR privileged.rolbypassrls)
+          AND pg_has_role(session_user, privileged.oid, 'MEMBER')
+    ), ARRAY[]::text[]) AS login_privileged_memberships
 FROM pg_roles AS role
+JOIN pg_roles AS login_role ON login_role.rolname = session_user
 WHERE role.rolname = current_user
 """
 
@@ -81,11 +92,25 @@ def inspect_runtime_role(database_url: str) -> dict:
                 "inherits_memberships": bool(row[4]),
                 "can_create_roles": bool(row[5]),
                 "privileged_memberships": list(row[6] or []),
+                "login_is_superuser": bool(row[7]),
+                "login_bypasses_rls": bool(row[8]),
+                "login_inherits_memberships": bool(row[9]),
+                "login_can_create_roles": bool(row[10]),
+                "login_privileged_memberships": list(row[11] or []),
             }
         connection.rollback()
-    result["least_privilege_pass"] = not (
+    result["effective_role_least_privilege_pass"] = not (
         result["is_superuser"] or result["bypasses_rls"] or result["can_create_roles"]
         or result["inherits_memberships"] or result["privileged_memberships"]
+    )
+    result["login_role_least_privilege_pass"] = not (
+        result["login_is_superuser"] or result["login_bypasses_rls"]
+        or result["login_can_create_roles"] or result["login_inherits_memberships"]
+        or result["login_privileged_memberships"]
+    )
+    result["least_privilege_pass"] = (
+        result["effective_role_least_privilege_pass"]
+        and result["login_role_least_privilege_pass"]
     )
     return result
 
