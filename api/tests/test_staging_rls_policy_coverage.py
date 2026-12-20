@@ -51,7 +51,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
 
     def test_service_role_only_table_is_reported_not_misclassified_as_client_exposed(self):
         rows = [
-            self.row("profiles", policies=1, authenticated=True, runtime=True),
+            self.row("profiles", policies=1, authenticated=True, service=False, runtime=True),
             self.row("payments", policies=0, service=True, runtime=True),
         ]
         result = evaluate_coverage(rows)
