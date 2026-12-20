@@ -38,6 +38,7 @@ SELECT
         OR has_table_privilege('anon', c.oid, 'TRUNCATE')
         OR has_table_privilege('anon', c.oid, 'REFERENCES')
         OR has_table_privilege('anon', c.oid, 'TRIGGER')
+        OR has_table_privilege('anon', c.oid, 'MAINTAIN')
     ) AS anon_has_table_privileges,
     (
         has_table_privilege('authenticated', c.oid, 'SELECT')
@@ -47,15 +48,24 @@ SELECT
         OR has_table_privilege('authenticated', c.oid, 'TRUNCATE')
         OR has_table_privilege('authenticated', c.oid, 'REFERENCES')
         OR has_table_privilege('authenticated', c.oid, 'TRIGGER')
+        OR has_table_privilege('authenticated', c.oid, 'MAINTAIN')
     ) AS authenticated_has_table_privileges,
     (
         has_table_privilege('service_role', c.oid, 'SELECT')
         OR has_table_privilege('service_role', c.oid, 'INSERT')
         OR has_table_privilege('service_role', c.oid, 'UPDATE')
         OR has_table_privilege('service_role', c.oid, 'DELETE')
+        OR has_table_privilege('service_role', c.oid, 'TRUNCATE')
+        OR has_table_privilege('service_role', c.oid, 'REFERENCES')
+        OR has_table_privilege('service_role', c.oid, 'TRIGGER')
+        OR has_table_privilege('service_role', c.oid, 'MAINTAIN')
     ) AS service_role_has_table_privileges,
     EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
         AS runtime_role_exists,
+    COALESCE((
+        SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
+        FROM pg_roles WHERE rolname = 'chikoro_runtime'
+    ), true) AS runtime_role_has_elevated_privileges,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
          THEN (
             has_table_privilege('chikoro_runtime', c.oid, 'SELECT')
@@ -65,6 +75,7 @@ SELECT
         OR has_table_privilege('chikoro_runtime', c.oid, 'TRUNCATE')
         OR has_table_privilege('chikoro_runtime', c.oid, 'REFERENCES')
         OR has_table_privilege('chikoro_runtime', c.oid, 'TRIGGER')
+        OR has_table_privilege('chikoro_runtime', c.oid, 'MAINTAIN')
          )
          ELSE false
     END AS runtime_role_has_table_privileges
@@ -119,6 +130,9 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         if row["policy_count"] == 0 and row["runtime_role_has_table_privileges"]
     )
     runtime_role_exists = bool(rows) and all(row["runtime_role_exists"] for row in rows)
+    runtime_role_has_elevated_privileges = bool(rows) and any(
+        row["runtime_role_has_elevated_privileges"] for row in rows
+    )
     return {
         "table_count": len(rows),
         "rls_disabled_tables": rls_disabled,
@@ -130,11 +144,13 @@ def evaluate_coverage(rows: list[dict]) -> dict:
             row["table_name"] for row in rows if row["service_role_has_table_privileges"]
         ),
         "runtime_role_exists": runtime_role_exists,
+        "runtime_role_has_elevated_privileges": runtime_role_has_elevated_privileges,
         "runtime_role_grant_tables": sorted(
             row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
         ),
         "passed": bool(rows) and runtime_role_exists and not rls_disabled
-        and not client_grants_without_policies and not runtime_grants_without_policies,
+        and not client_grants_without_policies and not runtime_grants_without_policies
+        and not runtime_role_has_elevated_privileges,
         "limitations": [
             "Policy count does not validate policy predicates or cross-school isolation.",
             "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
