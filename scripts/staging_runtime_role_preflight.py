@@ -23,6 +23,7 @@ SELECT
     role.rolsuper AS is_superuser,
     role.rolbypassrls AS bypasses_rls,
     role.rolinherit AS inherits_memberships,
+    role.rolcreaterole AS can_create_roles,
     COALESCE((
         SELECT array_agg(privileged.rolname::text ORDER BY privileged.rolname)
         FROM pg_roles AS privileged
@@ -78,11 +79,13 @@ def inspect_runtime_role(database_url: str) -> dict:
                 "is_superuser": bool(row[2]),
                 "bypasses_rls": bool(row[3]),
                 "inherits_memberships": bool(row[4]),
-                "privileged_memberships": list(row[5] or []),
+                "can_create_roles": bool(row[5]),
+                "privileged_memberships": list(row[6] or []),
             }
         connection.rollback()
     result["least_privilege_pass"] = not (
-        result["is_superuser"] or result["bypasses_rls"] or result["privileged_memberships"]
+        result["is_superuser"] or result["bypasses_rls"] or result["can_create_roles"]
+        or result["privileged_memberships"]
     )
     return result
 
@@ -104,7 +107,7 @@ def main() -> int:
     if not result["least_privilege_pass"]:
         print("FAIL: staging runtime role can bypass tenant RLS.", file=sys.stderr)
         return 1
-    print("PASS: staging runtime role has no direct or inherited RLS-bypass privilege.")
+    print("PASS: staging runtime role cannot bypass RLS or create/grant privileged roles.")
     return 0
 
 
