@@ -26,6 +26,8 @@ SELECT
     c.relname::text AS table_name,
     c.relrowsecurity AS rls_enabled,
     c.relforcerowsecurity AS force_rls,
+    pg_get_userbyid(c.relowner)::text AS table_owner,
+    (pg_get_userbyid(c.relowner) = 'chikoro_runtime') AS runtime_role_owns_table,
     (SELECT count(*)::integer
        FROM pg_policies AS p
       WHERE p.schemaname = n.nspname AND p.tablename = c.relname
@@ -98,6 +100,10 @@ def evaluate_coverage(rows: list[dict]) -> dict:
     """Summarize catalog rows without treating service_role as a tenant role."""
     rls_disabled = sorted(row["table_name"] for row in rows if not row["rls_enabled"])
     force_rls_disabled = sorted(row["table_name"] for row in rows if not row["force_rls"])
+    runtime_owned_without_force_rls = sorted(
+        row["table_name"] for row in rows
+        if row["runtime_role_owns_table"] and not row["force_rls"]
+    )
     without_policies = sorted(row["table_name"] for row in rows if row["policy_count"] == 0)
     client_grants_without_policies = sorted(
         row["table_name"] for row in rows
@@ -110,6 +116,7 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         "table_count": len(rows),
         "rls_disabled_tables": rls_disabled,
         "force_rls_disabled_tables": force_rls_disabled,
+        "runtime_owned_without_force_rls": runtime_owned_without_force_rls,
         "tables_without_policies": without_policies,
         "client_grants_without_policies": client_grants_without_policies,
         "service_role_grant_tables": sorted(
@@ -120,11 +127,11 @@ def evaluate_coverage(rows: list[dict]) -> dict:
             row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
         ),
         "passed": bool(rows) and runtime_role_exists and not rls_disabled
-        and not client_grants_without_policies,
+        and not client_grants_without_policies and not runtime_owned_without_force_rls,
         "limitations": [
             "Policy count does not validate policy predicates or cross-school isolation.",
             "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
-            "FORCE ROW LEVEL SECURITY is reported separately and must be reviewed with table ownership.",
+            "FORCE ROW LEVEL SECURITY is required when chikoro_runtime owns a table, otherwise the owner bypasses row policies.",
         ],
     }
 
