@@ -66,6 +66,15 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["client_grants_without_policies"], ["payments"])
 
+    def test_runtime_grant_without_policy_fails_gate(self):
+        rows = [
+            self.row("profiles", policies=1, runtime=True),
+            self.row("payments", policies=0, runtime=True, runtime_grant=True),
+        ]
+        result = evaluate_coverage(rows)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["runtime_grants_without_policies"], ["payments"])
+
     def test_missing_runtime_role_or_disabled_rls_fails_gate(self):
         missing_role = evaluate_coverage([self.row("profiles", policies=1, runtime=False)])
         disabled_rls = evaluate_coverage([self.row("profiles", policies=1, runtime=True, rls=False)])
