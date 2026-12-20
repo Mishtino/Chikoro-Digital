@@ -61,5 +61,18 @@ class StagingRuntimeRoleInspectionTests(unittest.TestCase):
         self.assertEqual(result["privileged_memberships"], ["service_role"])
 
 
+    @patch("scripts.staging_runtime_role_preflight.psycopg.connect")
+    def test_role_with_inherit_enabled_fails_even_without_privileged_memberships(self, connect):
+        connect.return_value = self.connection
+        self.cursor.fetchone.return_value = (
+            "chikoro_runtime", "chikoro_login", False, False, True, False, []
+        )
+
+        result = inspect_runtime_role("postgresql://placeholder")
+
+        self.assertFalse(result["least_privilege_pass"])
+        self.assertTrue(result["inherits_memberships"])
+        self.assertEqual(result["privileged_memberships"], [])
+
 if __name__ == "__main__":
     unittest.main()
