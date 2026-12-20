@@ -2,7 +2,7 @@
 
 This deliberately accepts only the known staging Supabase database host.
 It never executes DDL/DML and exits non-zero when the connected identity can
-bypass tenant RLS, inherit role privileges, or create roles. Do not use this script with production credentials.
+allow either the effective or login role to bypass tenant RLS, inherit role privileges, or create roles. Do not use this script with production credentials.
 """
 from __future__ import annotations
 
@@ -130,9 +130,9 @@ def main() -> int:
         return 2
     print(json.dumps(result, sort_keys=True))
     if not result["least_privilege_pass"]:
-        print("FAIL: staging runtime role violates the no-inherit least-privilege contract.", file=sys.stderr)
+        print("FAIL: staging login/effective role chain violates the least-privilege contract.", file=sys.stderr)
         return 1
-    print("PASS: staging runtime role cannot bypass RLS or create/grant privileged roles.")
+    print("PASS: staging login/effective role chain cannot bypass RLS or inherit/create privileged roles.")
     return 0
 
 
