@@ -76,3 +76,69 @@ def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_s
         assert client.post("/classrooms", json=payload).status_code == 403
     finally:
         app.dependency_overrides.pop(get_supabase_principal, None)
+
+
+def test_classroom_listing_rechecks_revoked_assignment_and_enrolment(
+    client, db_session, seed_two_schools
+):
+    """A session disappears from listings as soon as current class access is revoked."""
+    school = seed_two_schools["s1"]
+    teacher = User(
+        email="vc-revoked-teacher@test.invalid", full_name="Teacher",
+        password_hash="unused", role="teacher", school_id=school.id,
+        is_active=True,
+    )
+    learner = User(
+        email="vc-revoked-student@test.invalid", full_name="Student",
+        password_hash="unused", role="student", school_id=school.id,
+        is_active=True,
+    )
+    db_session.add_all([teacher, learner])
+    db_session.flush()
+    assignment = ClassTeacherAssignment(
+        school_id=school.id, class_name="Form 4B",
+        teacher_user_id=teacher.id, assigned_by_user_id=seed_two_schools["u1"].id,
+        is_active=True,
+    )
+    student = Student(
+        school_id=school.id, student_number="VC-REVOKED-1",
+        first_name="Learner", last_name="Two", form="Form 4B",
+        status="active", portal_user_id=learner.id,
+    )
+    session = ClassroomSession(
+        school_id=school.id, class_name="Form 4B",
+        host_user_id=teacher.id, created_by_user_id=teacher.id,
+        mode="embedded", provider="jitsi",
+        starts_at=datetime.now(timezone.utc) + timedelta(days=2),
+        ends_at=datetime.now(timezone.utc) + timedelta(days=2, hours=1),
+        status="scheduled",
+    )
+    db_session.add_all([assignment, student, session])
+    db_session.commit()
+
+    current = [teacher]
+
+    def authenticated():
+        user = current[0]
+        return SupabasePrincipal(
+            UUID(int=user.id), user.id, user.school_id, user.role, bool(user.is_admin)
+        )
+
+    app.dependency_overrides[get_supabase_principal] = authenticated
+    try:
+        assert [row["id"] for row in client.get("/classrooms").json()] == [session.id]
+
+        assignment.is_active = False
+        db_session.commit()
+        assert client.get("/classrooms").json() == []
+
+        assignment.is_active = True
+        db_session.commit()
+        current[0] = learner
+        assert [row["id"] for row in client.get("/classrooms").json()] == [session.id]
+
+        student.status = "inactive"
+        db_session.commit()
+        assert client.get("/classrooms").json() == []
+    finally:
+        app.dependency_overrides.pop(get_supabase_principal, None)
