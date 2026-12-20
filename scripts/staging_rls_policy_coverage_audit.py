@@ -1,0 +1,165 @@
+"""Read-only RLS/policy coverage audit for Chikoro Digital STAGING.
+
+The audit accepts only the known staging Supabase endpoint and requires an
+explicit acknowledgement. It performs catalog SELECTs inside a READ ONLY
+transaction; it never changes roles, grants, policies, schema, or data.
+
+A passing inventory is not proof that policy predicates enforce tenant
+boundaries. Cross-school authorization still requires separate integration
+tests using the actual application identity.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from urllib.parse import parse_qs, urlparse
+
+import psycopg
+
+STAGING_HOST = "db.ysshhqbemywakuahhazb.supabase.co"
+STAGING_DATABASE = "postgres"
+ALLOWED_SCHEMES = {"postgres", "postgresql"}
+
+RLS_COVERAGE_SQL = """
+SELECT
+    c.relname::text AS table_name,
+    c.relrowsecurity AS rls_enabled,
+    c.relforcerowsecurity AS force_rls,
+    (SELECT count(*)::integer
+       FROM pg_policies AS p
+      WHERE p.schemaname = n.nspname AND p.tablename = c.relname
+    ) AS policy_count,
+    (
+        has_table_privilege('anon', c.oid, 'SELECT')
+        OR has_table_privilege('anon', c.oid, 'INSERT')
+        OR has_table_privilege('anon', c.oid, 'UPDATE')
+        OR has_table_privilege('anon', c.oid, 'DELETE')
+    ) AS anon_has_table_privileges,
+    (
+        has_table_privilege('authenticated', c.oid, 'SELECT')
+        OR has_table_privilege('authenticated', c.oid, 'INSERT')
+        OR has_table_privilege('authenticated', c.oid, 'UPDATE')
+        OR has_table_privilege('authenticated', c.oid, 'DELETE')
+    ) AS authenticated_has_table_privileges,
+    (
+        has_table_privilege('service_role', c.oid, 'SELECT')
+        OR has_table_privilege('service_role', c.oid, 'INSERT')
+        OR has_table_privilege('service_role', c.oid, 'UPDATE')
+        OR has_table_privilege('service_role', c.oid, 'DELETE')
+    ) AS service_role_has_table_privileges,
+    EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
+        AS runtime_role_exists,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
+         THEN (
+            has_table_privilege('chikoro_runtime', c.oid, 'SELECT')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'INSERT')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'UPDATE')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'DELETE')
+         )
+         ELSE false
+    END AS runtime_role_has_table_privileges
+FROM pg_class AS c
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind = 'r'
+ORDER BY c.relname
+"""
+
+
+def validate_staging_database_url(database_url: str, acknowledgement: str) -> tuple[bool, str]:
+    if acknowledgement != "staging-only":
+        return False, "Explicit CHIKORO_STAGING_AUDIT_ACK=staging-only is required."
+    if not database_url:
+        return False, "DATABASE_URL is not set."
+    try:
+        parsed = urlparse(database_url)
+        port = parsed.port
+        query = parse_qs(parsed.query, keep_blank_values=True)
+    except ValueError:
+        return False, "DATABASE_URL is malformed."
+    if parsed.scheme not in ALLOWED_SCHEMES:
+        return False, "Only PostgreSQL URLs are accepted."
+    if parsed.hostname != STAGING_HOST:
+        return False, "Refusing any database host other than the exact Chikoro staging host."
+    if port != 5432 or parsed.path.lstrip("/") != STAGING_DATABASE:
+        return False, "Refusing unexpected staging database or port."
+    if parsed.fragment:
+        return False, "DATABASE_URL fragments are not allowed."
+    if any(key != "sslmode" for key in query) or (
+        "sslmode" in query and query["sslmode"] != ["require"]
+    ):
+        return False, "Only the sslmode=require connection option is permitted."
+    if not parsed.username or not parsed.password:
+        return False, "A database username and password are required."
+    return True, "Exact Chikoro staging database target verified."
+
+
+def evaluate_coverage(rows: list[dict]) -> dict:
+    """Summarize catalog rows without treating service_role as a tenant role."""
+    rls_disabled = sorted(row["table_name"] for row in rows if not row["rls_enabled"])
+    force_rls_disabled = sorted(row["table_name"] for row in rows if not row["force_rls"])
+    without_policies = sorted(row["table_name"] for row in rows if row["policy_count"] == 0)
+    client_grants_without_policies = sorted(
+        row["table_name"] for row in rows
+        if row["policy_count"] == 0 and (
+            row["anon_has_table_privileges"] or row["authenticated_has_table_privileges"]
+        )
+    )
+    runtime_role_exists = bool(rows) and all(row["runtime_role_exists"] for row in rows)
+    return {
+        "table_count": len(rows),
+        "rls_disabled_tables": rls_disabled,
+        "force_rls_disabled_tables": force_rls_disabled,
+        "tables_without_policies": without_policies,
+        "client_grants_without_policies": client_grants_without_policies,
+        "service_role_grant_tables": sorted(
+            row["table_name"] for row in rows if row["service_role_has_table_privileges"]
+        ),
+        "runtime_role_exists": runtime_role_exists,
+        "runtime_role_grant_tables": sorted(
+            row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
+        ),
+        "passed": bool(rows) and runtime_role_exists and not rls_disabled
+        and not client_grants_without_policies,
+        "limitations": [
+            "Policy count does not validate policy predicates or cross-school isolation.",
+            "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
+            "FORCE ROW LEVEL SECURITY is reported separately and must be reviewed with table ownership.",
+        ],
+    }
+
+
+def inspect_rls_coverage(database_url: str) -> dict:
+    with psycopg.connect(database_url, connect_timeout=8) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION READ ONLY")
+            cursor.execute(RLS_COVERAGE_SQL)
+            columns = [column.name for column in cursor.description]
+            rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+        connection.rollback()
+    return evaluate_coverage(rows)
+
+
+def main() -> int:
+    allowed, reason = validate_staging_database_url(
+        os.environ.get("DATABASE_URL", ""),
+        os.environ.get("CHIKORO_STAGING_AUDIT_ACK", ""),
+    )
+    if not allowed:
+        print(f"BLOCKED: {reason}", file=sys.stderr)
+        return 2
+    try:
+        result = inspect_rls_coverage(os.environ["DATABASE_URL"])
+    except Exception as exc:
+        print(f"ERROR: staging RLS coverage inspection failed ({type(exc).__name__}).", file=sys.stderr)
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    if not result["passed"]:
+        print("FAIL: staging RLS coverage release gate is not satisfied.", file=sys.stderr)
+        return 1
+    print("PASS: RLS coverage inventory gate satisfied; tenant predicate validation remains separate.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
