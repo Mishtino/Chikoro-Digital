@@ -38,6 +38,11 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "runtime_role_has_table_privileges": runtime_grant,
         }
 
+    def test_catalog_inventory_includes_partitioned_tables(self):
+        # Partitioned parents use relkind='p'; omitting them leaves a gap in
+        # the inventory even though ordinary and partition child tables appear.
+        self.assertIn("c.relkind IN ('r', 'p')", RLS_COVERAGE_SQL)
+
     def test_requires_exact_staging_target_and_acknowledgement(self):
         self.assertTrue(validate_staging_database_url(self.url, "staging-only")[0])
         self.assertFalse(validate_staging_database_url(self.url, "")[0])
