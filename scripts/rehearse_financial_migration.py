@@ -389,7 +389,7 @@ def run():
             row[0] for row in db.execute(
                 """SELECT indexname FROM pg_indexes
                    WHERE schemaname = 'public' AND indexname = ANY(%s)""",
-                (list(expected_paynow_indexes),)
+                (list(expected_paynow_repaired_indexes),)
             ).fetchall()
         }
         if not expected_paynow_repaired_indexes.issubset(repaired_indexes):
