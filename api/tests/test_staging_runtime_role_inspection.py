@@ -21,7 +21,7 @@ class StagingRuntimeRoleInspectionTests(unittest.TestCase):
     def test_inspection_starts_read_only_and_runs_privilege_inventory(self, connect):
         connect.return_value = self.connection
         self.cursor.fetchone.return_value = (
-            "chikoro_runtime", "chikoro_login", False, False, False, []
+            "chikoro_runtime", "chikoro_login", False, False, False, False, []
         )
 
         result = inspect_runtime_role(
@@ -39,7 +39,7 @@ class StagingRuntimeRoleInspectionTests(unittest.TestCase):
     def test_direct_bypass_flag_fails_least_privilege(self, connect):
         connect.return_value = self.connection
         self.cursor.fetchone.return_value = (
-            "postgres", "postgres", False, True, True, []
+            "postgres", "postgres", False, True, True, False, []
         )
 
         result = inspect_runtime_role("postgresql://placeholder")
@@ -51,7 +51,7 @@ class StagingRuntimeRoleInspectionTests(unittest.TestCase):
     def test_transitive_privileged_membership_fails_least_privilege(self, connect):
         connect.return_value = self.connection
         self.cursor.fetchone.return_value = (
-            "chikoro_runtime", "chikoro_login", False, False, False,
+            "chikoro_runtime", "chikoro_login", False, False, False, False,
             ["service_role"]
         )
 
