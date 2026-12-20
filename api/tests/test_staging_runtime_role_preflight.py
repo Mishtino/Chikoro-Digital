@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 # The API workflow runs from api/, while this preflight intentionally lives in
@@ -11,6 +12,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from scripts.staging_runtime_role_preflight import (
     STAGING_HOST,
     validate_staging_database_url,
+    inspect_runtime_role,
 )
 
 
@@ -54,6 +56,42 @@ class StagingRuntimeRolePreflightTests(unittest.TestCase):
             f"postgresql://{STAGING_HOST}:5432/postgres", "staging-only"
         )[0])
         self.assertFalse(validate_staging_database_url("not-a-url", "staging-only")[0])
+
+
+
+class StagingRuntimeRolePrivilegeTests(unittest.TestCase):
+    @patch("scripts.staging_runtime_role_preflight.psycopg.connect")
+    def test_rejects_createrole_even_without_direct_bypassrls(self, connect):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect.return_value = connection
+        cursor.fetchone.return_value = (
+            "chikoro_runtime", "chikoro_login", False, False, False, True, []
+        )
+
+        result = inspect_runtime_role("postgresql://placeholder")
+
+        self.assertTrue(result["can_create_roles"])
+        self.assertFalse(result["bypasses_rls"])
+        self.assertFalse(result["least_privilege_pass"])
+
+    @patch("scripts.staging_runtime_role_preflight.psycopg.connect")
+    def test_accepts_restricted_role_without_role_creation_privilege(self, connect):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+        connect.return_value = connection
+        cursor.fetchone.return_value = (
+            "chikoro_runtime", "chikoro_login", False, False, False, False, []
+        )
+
+        result = inspect_runtime_role("postgresql://placeholder")
+
+        self.assertFalse(result["can_create_roles"])
+        self.assertTrue(result["least_privilege_pass"])
 
 
 if __name__ == "__main__":
