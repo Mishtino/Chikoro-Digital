@@ -68,7 +68,8 @@ class StagingRuntimeRolePrivilegeTests(unittest.TestCase):
         connection.cursor.return_value.__enter__.return_value = cursor
         connect.return_value = connection
         cursor.fetchone.return_value = (
-            "chikoro_runtime", "chikoro_login", False, False, False, True, []
+            "chikoro_runtime", "chikoro_login", False, False, False, True, [],
+            False, False, False, False, []
         )
 
         result = inspect_runtime_role("postgresql://placeholder")
@@ -85,7 +86,8 @@ class StagingRuntimeRolePrivilegeTests(unittest.TestCase):
         connection.cursor.return_value.__enter__.return_value = cursor
         connect.return_value = connection
         cursor.fetchone.return_value = (
-            "chikoro_runtime", "chikoro_login", False, False, False, False, []
+            "chikoro_runtime", "chikoro_login", False, False, False, False, [],
+            False, False, False, False, []
         )
 
         result = inspect_runtime_role("postgresql://placeholder")
