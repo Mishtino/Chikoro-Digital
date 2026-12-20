@@ -142,11 +142,13 @@ BEGIN
     IF TG_TABLE_NAME = 'payment_allocations' THEN
         SELECT student_id INTO payment_student_id
         FROM public.payments
-        WHERE id = NEW.payment_id AND school_id = NEW.school_id;
+        WHERE id = NEW.payment_id AND school_id = NEW.school_id
+        FOR UPDATE;
 
         SELECT student_id INTO invoice_student_id
         FROM public.invoices
-        WHERE id = NEW.invoice_id AND school_id = NEW.school_id;
+        WHERE id = NEW.invoice_id AND school_id = NEW.school_id
+        FOR UPDATE;
 
         IF payment_student_id IS NULL OR invoice_student_id IS NULL THEN
             RAISE EXCEPTION 'Payment allocation references a missing or cross-school record'
