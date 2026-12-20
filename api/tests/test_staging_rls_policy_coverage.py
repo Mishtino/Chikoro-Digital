@@ -90,6 +90,9 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertTrue(result["runtime_role_has_elevated_privileges"])
 
+    def test_catalog_query_includes_partitioned_parent_tables(self):
+        self.assertIn("c.relkind IN ('r', 'p')", RLS_COVERAGE_SQL)
+
     def test_catalog_query_checks_non_rls_privileges_for_tenant_roles(self):
         for role in ("anon", "authenticated", "chikoro_runtime"):
             for privilege in ("TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"):
