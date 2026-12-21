@@ -65,7 +65,7 @@ def exercise_finance_writes(connection, role, client):
             "INSERT INTO public.payments (school_id,student_id,amount,currency,method,received_by_user_id,voided) VALUES (2,3,1,'USD','cash',1,false)",
             "INSERT INTO public.payments (school_id,student_id,amount,currency,method,received_by_user_id,voided) VALUES (1,3,1,'USD','cash',1,false)",
             "INSERT INTO public.payments (school_id,student_id,amount,currency,method,received_by_user_id,voided) VALUES (1,1,1,'USD','paynow',1,false)",
-            f"INSERT INTO public.payment_allocations (school_id,payment_id,invoice_id,amount) VALUES (1,{created[1]},2,1)",
+            "INSERT INTO public.payment_allocations (school_id,payment_id,invoice_id,amount) VALUES (1,90,90,1)",
             f"INSERT INTO public.receipts (school_id,payment_id,receipt_number) VALUES (1,{created[2]},'RCP-99999')",
             f"INSERT INTO public.audit_logs (school_id,actor_user_id,action,entity_type,entity_id) VALUES (1,3,'payment.record','payment','{created[1]}')",
             f"INSERT INTO public.audit_logs (school_id,actor_user_id,action,entity_type,entity_id) VALUES (2,1,'payment.record','payment','{created[1]}')",
