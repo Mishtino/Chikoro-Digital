@@ -151,7 +151,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         connect.return_value.__enter__.return_value = connection
         connection.cursor.return_value.__enter__.return_value = cursor
         table_row = self.row("profiles", policies=1, authenticated=True, runtime=True)
-        view_row = self.view_row("learner_summary")
+        view_row = self.view_row("learner_summary", authenticated=True)
         cursor.execute.side_effect = lambda query: setattr(
             cursor, "description",
             [type("Column", (), {"name": key}) for key in (
