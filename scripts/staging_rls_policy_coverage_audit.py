@@ -291,6 +291,22 @@ def evaluate_coverage(rows: list[dict]) -> dict:
     runtime_role_can_set_elevated_membership = bool(rows) and any(
         row["runtime_role_can_set_elevated_membership"] for row in rows
     )
+    runtime_identity_blockers = []
+    if not runtime_role_exists:
+        runtime_identity_blockers.append(
+            "Dedicated chikoro_runtime role is missing; provision and validate it "
+            "in staging before configuring the application database connection."
+        )
+    if runtime_role_has_elevated_privileges or runtime_role_has_elevated_membership or runtime_role_can_set_elevated_membership:
+        runtime_identity_blockers.append(
+            "chikoro_runtime has direct or inherited elevated privileges; remove "
+            "unsafe attributes and memberships before release."
+        )
+    if runtime_owned_without_force:
+        runtime_identity_blockers.append(
+            "Runtime-owned tables lack FORCE ROW LEVEL SECURITY: "
+            + ", ".join(runtime_owned_without_force)
+        )
     return {
         "table_count": len(rows),
         "rls_disabled_tables": rls_disabled,
@@ -306,6 +322,7 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         "runtime_owned_tables_without_force_rls": runtime_owned_without_force,
         "runtime_role_has_elevated_membership": runtime_role_has_elevated_membership,
         "runtime_role_can_set_elevated_membership": runtime_role_can_set_elevated_membership,
+        "runtime_identity_blockers": runtime_identity_blockers,
         "runtime_role_grant_tables": sorted(
             row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
         ),
