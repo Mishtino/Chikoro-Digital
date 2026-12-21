@@ -244,6 +244,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             [],
             [tuple(default_row.values())],
             [],
+            [],
         ]
 
         result = inspect_rls_coverage(self.url)
@@ -275,6 +276,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         cursor.fetchall.side_effect = [
             [tuple(table_row.values())],
             [tuple(view_row.values())],
+            [],
             [],
             [],
         ]
