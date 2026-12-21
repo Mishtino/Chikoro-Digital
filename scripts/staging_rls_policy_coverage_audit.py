@@ -68,11 +68,13 @@ SELECT
     ), true) AS runtime_role_has_elevated_privileges,
     EXISTS (
         SELECT 1
-        FROM pg_roles AS elevated
-        WHERE elevated.rolname <> 'chikoro_runtime'
+        FROM pg_roles AS runtime
+        CROSS JOIN pg_roles AS elevated
+        WHERE runtime.rolname = 'chikoro_runtime'
+          AND elevated.rolname <> runtime.rolname
           AND (elevated.rolsuper OR elevated.rolbypassrls
                OR elevated.rolcreaterole OR elevated.rolcreatedb)
-          AND pg_has_role('chikoro_runtime', elevated.oid, 'USAGE')
+          AND pg_has_role(runtime.oid, elevated.oid, 'USAGE')
     ) AS runtime_role_has_elevated_membership,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
          THEN (
