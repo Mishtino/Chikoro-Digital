@@ -10,10 +10,12 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from scripts.staging_rls_policy_coverage_audit import (
     PUBLIC_VIEW_PRIVILEGE_SQL,
     DEFAULT_TABLE_PRIVILEGE_SQL,
+    DEFAULT_FUNCTION_PRIVILEGE_SQL,
     RLS_COVERAGE_SQL,
     evaluate_coverage,
     evaluate_public_view_privileges,
     evaluate_default_table_privileges,
+    evaluate_default_function_privileges,
     inspect_rls_coverage,
     validate_staging_database_url,
 )
@@ -152,6 +154,27 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertIn("acl.grantee = 0", DEFAULT_TABLE_PRIVILEGE_SQL)
         self.assertIn("grantee.rolname IN ('anon', 'authenticated')", DEFAULT_TABLE_PRIVILEGE_SQL)
 
+    def test_default_browser_function_execute_fails_gate(self):
+        result = evaluate_default_function_privileges([
+            {"grantee": "anon", "privilege_type": "EXECUTE"},
+            {"grantee": "authenticated", "privilege_type": "EXECUTE"},
+            {"grantee": "PUBLIC", "privilege_type": "EXECUTE"},
+        ])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["browser_default_function_privileges"], [
+            "PUBLIC:EXECUTE", "anon:EXECUTE", "authenticated:EXECUTE",
+        ])
+
+    def test_empty_default_function_privileges_pass(self):
+        result = evaluate_default_function_privileges([])
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["browser_default_function_privileges"], [])
+
+    def test_default_function_acl_query_only_audits_public_function_defaults(self):
+        self.assertIn("defaults.defaclobjtype = 'f'", DEFAULT_FUNCTION_PRIVILEGE_SQL)
+        self.assertIn("acl.grantee = 0", DEFAULT_FUNCTION_PRIVILEGE_SQL)
+        self.assertIn("grantee.rolname IN ('anon', 'authenticated')", DEFAULT_FUNCTION_PRIVILEGE_SQL)
+
     def test_catalog_query_includes_partitioned_parent_tables(self):
         self.assertIn("c.relkind IN ('r', 'p')", RLS_COVERAGE_SQL)
 
@@ -220,6 +243,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             [tuple(table_row.values())],
             [],
             [tuple(default_row.values())],
+            [],
         ]
 
         result = inspect_rls_coverage(self.url)
@@ -252,6 +276,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             [tuple(table_row.values())],
             [tuple(view_row.values())],
             [],
+            [],
         ]
 
         result = inspect_rls_coverage(self.url)
@@ -260,6 +285,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertEqual(cursor.execute.call_args_list[1].args[0], RLS_COVERAGE_SQL)
         self.assertEqual(cursor.execute.call_args_list[2].args[0], PUBLIC_VIEW_PRIVILEGE_SQL)
         self.assertEqual(cursor.execute.call_args_list[3].args[0], DEFAULT_TABLE_PRIVILEGE_SQL)
+        self.assertEqual(cursor.execute.call_args_list[4].args[0], DEFAULT_FUNCTION_PRIVILEGE_SQL)
         connection.rollback.assert_called_once()
         self.assertFalse(result["public_view_audit"]["passed"])
         self.assertFalse(result["passed"])
