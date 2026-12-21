@@ -25,7 +25,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         )
 
     def row(self, name, *, policies=0, anon=False, authenticated=False,
-            service=True, runtime=False, runtime_grant=False, elevated=False, rls=True, force=False):
+            service=True, runtime=False, runtime_grant=False, elevated=False, elevated_membership=False, rls=True, force=False):
         return {
             "table_name": name,
             "rls_enabled": rls,
@@ -37,6 +37,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "runtime_role_exists": runtime,
             "runtime_role_has_table_privileges": runtime_grant,
             "runtime_role_has_elevated_privileges": elevated,
+            "runtime_role_has_elevated_membership": elevated_membership,
         }
 
     def view_row(self, name, *, kind="v", invoker=False, anon=False, authenticated=False):
@@ -100,6 +101,19 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         ])
         self.assertFalse(result["passed"])
         self.assertTrue(result["runtime_role_has_elevated_privileges"])
+
+    def test_inherited_elevated_runtime_membership_fails_gate(self):
+        result = evaluate_coverage([
+            self.row("profiles", policies=1, runtime=True, elevated_membership=True),
+        ])
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["runtime_role_has_elevated_membership"])
+
+    def test_catalog_query_detects_effective_inherited_elevated_roles(self):
+        self.assertIn(
+            "pg_has_role('chikoro_runtime', elevated.oid, 'USAGE')",
+            RLS_COVERAGE_SQL,
+        )
 
     def test_catalog_query_includes_partitioned_parent_tables(self):
         self.assertIn("c.relkind IN ('r', 'p')", RLS_COVERAGE_SQL)
