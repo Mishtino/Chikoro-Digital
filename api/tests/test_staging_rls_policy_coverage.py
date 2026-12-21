@@ -8,8 +8,10 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from scripts.staging_rls_policy_coverage_audit import (
+    PUBLIC_VIEW_PRIVILEGE_SQL,
     RLS_COVERAGE_SQL,
     evaluate_coverage,
+    evaluate_public_view_privileges,
     inspect_rls_coverage,
     validate_staging_database_url,
 )
@@ -35,6 +37,15 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "runtime_role_exists": runtime,
             "runtime_role_has_table_privileges": runtime_grant,
             "runtime_role_has_elevated_privileges": elevated,
+        }
+
+    def view_row(self, name, *, kind="v", invoker=False, anon=False, authenticated=False):
+        return {
+            "relation_name": name,
+            "relation_kind": kind,
+            "security_invoker": invoker,
+            "anon_can_select": anon,
+            "authenticated_can_select": authenticated,
         }
 
     def test_requires_exact_staging_target_and_acknowledgement(self):
@@ -103,25 +114,63 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
                     )
         self.assertIn("rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb", RLS_COVERAGE_SQL)
 
+    def test_public_owner_context_view_with_browser_select_fails_gate(self):
+        result = evaluate_public_view_privileges([
+            self.view_row("learner_directory", authenticated=True),
+        ])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["unsafe_browser_readable_views"], ["learner_directory"])
+
+    def test_security_invoker_view_is_reported_for_predicate_validation(self):
+        result = evaluate_public_view_privileges([
+            self.view_row("school_summary", kind="v", invoker=True, authenticated=True),
+        ])
+        self.assertTrue(result["passed"])
+        self.assertEqual(
+            result["security_invoker_views_requiring_predicate_validation"],
+            ["school_summary"],
+        )
+
+    def test_browser_readable_materialized_view_fails_even_without_rls(self):
+        result = evaluate_public_view_privileges([
+            self.view_row("learner_export", kind="m", authenticated=True),
+        ])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["unsafe_browser_readable_views"], ["learner_export"])
+
+    def test_view_inventory_query_checks_only_public_views_and_materialized_views(self):
+        self.assertIn("c.relkind IN ('v', 'm')", PUBLIC_VIEW_PRIVILEGE_SQL)
+        self.assertIn("security_invoker=true", PUBLIC_VIEW_PRIVILEGE_SQL)
+        self.assertIn("has_table_privilege('anon', c.oid, 'SELECT')", PUBLIC_VIEW_PRIVILEGE_SQL)
+        self.assertIn("has_table_privilege('authenticated', c.oid, 'SELECT')", PUBLIC_VIEW_PRIVILEGE_SQL)
+
     @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
-    def test_inventory_runs_in_read_only_transaction_and_rolls_back(self, connect):
+    def test_inventory_runs_read_only_and_audits_views_before_rollback(self, connect):
         connection = MagicMock()
         cursor = MagicMock()
         connect.return_value.__enter__.return_value = connection
         connection.cursor.return_value.__enter__.return_value = cursor
-        cursor.description = [type("Column", (), {"name": key}) for key in self.row(
-            "profiles", policies=1, authenticated=True, runtime=True
-        )]
-        cursor.fetchall.return_value = [tuple(self.row(
-            "profiles", policies=1, authenticated=True, runtime=True
-        ).values())]
+        table_row = self.row("profiles", policies=1, authenticated=True, runtime=True)
+        view_row = self.view_row("learner_summary", authenticated=True)
+        cursor.execute.side_effect = lambda query: setattr(
+            cursor, "description",
+            [type("Column", (), {"name": key}) for key in (
+                table_row if query == RLS_COVERAGE_SQL else view_row
+            )],
+        )
+        cursor.fetchall.side_effect = [
+            [tuple(table_row.values())],
+            [tuple(view_row.values())],
+        ]
 
         result = inspect_rls_coverage(self.url)
 
         self.assertEqual(cursor.execute.call_args_list[0].args[0], "SET TRANSACTION READ ONLY")
         self.assertEqual(cursor.execute.call_args_list[1].args[0], RLS_COVERAGE_SQL)
+        self.assertEqual(cursor.execute.call_args_list[2].args[0], PUBLIC_VIEW_PRIVILEGE_SQL)
         connection.rollback.assert_called_once()
-        self.assertTrue(result["passed"])
+        self.assertFalse(result["public_view_audit"]["passed"])
+        self.assertFalse(result["passed"])
         self.assertNotIn("secret", repr(result))
 
 
