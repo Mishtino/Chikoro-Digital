@@ -72,16 +72,35 @@ SELECT
             OR has_table_privilege('chikoro_runtime', c.oid, 'INSERT')
             OR has_table_privilege('chikoro_runtime', c.oid, 'UPDATE')
             OR has_table_privilege('chikoro_runtime', c.oid, 'DELETE')
-        OR has_table_privilege('chikoro_runtime', c.oid, 'TRUNCATE')
-        OR has_table_privilege('chikoro_runtime', c.oid, 'REFERENCES')
-        OR has_table_privilege('chikoro_runtime', c.oid, 'TRIGGER')
-        OR has_table_privilege('chikoro_runtime', c.oid, 'MAINTAIN')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'TRUNCATE')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'REFERENCES')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'TRIGGER')
+            OR has_table_privilege('chikoro_runtime', c.oid, 'MAINTAIN')
          )
          ELSE false
     END AS runtime_role_has_table_privileges
 FROM pg_class AS c
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+ORDER BY c.relname
+"""
+
+# Views can execute with their owner's privileges by default, bypassing the
+# caller's table privileges and potentially bypassing tenant RLS. Materialized
+# views do not support RLS. Audit them separately from tables because their
+# relrowsecurity/force_rls flags are not meaningful tenant safeguards.
+PUBLIC_VIEW_PRIVILEGE_SQL = """
+SELECT
+    c.relname::text AS relation_name,
+    c.relkind::text AS relation_kind,
+    COALESCE(c.reloptions @> ARRAY['security_invoker=true'], false)
+        AS security_invoker,
+    has_table_privilege('anon', c.oid, 'SELECT') AS anon_can_select,
+    has_table_privilege('authenticated', c.oid, 'SELECT')
+        AS authenticated_can_select
+FROM pg_class AS c
+JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm')
 ORDER BY c.relname
 """
 
@@ -159,6 +178,30 @@ def evaluate_coverage(rows: list[dict]) -> dict:
     }
 
 
+def evaluate_public_view_privileges(rows: list[dict]) -> dict:
+    """Fail on browser-readable owner-context views and all browser-readable materialized views."""
+    unsafe = sorted(
+        row["relation_name"] for row in rows
+        if (row["anon_can_select"] or row["authenticated_can_select"])
+        and (row["relation_kind"] == "m" or not row["security_invoker"])
+    )
+    invoker_views = sorted(
+        row["relation_name"] for row in rows
+        if row["relation_kind"] == "v" and row["security_invoker"]
+        and (row["anon_can_select"] or row["authenticated_can_select"])
+    )
+    return {
+        "view_count": len(rows),
+        "unsafe_browser_readable_views": unsafe,
+        "security_invoker_views_requiring_predicate_validation": invoker_views,
+        "passed": not unsafe,
+        "limitations": [
+            "Security-invoker views still require separate tenant-predicate integration tests.",
+            "Materialized views do not enforce row-level security.",
+        ],
+    }
+
+
 def inspect_rls_coverage(database_url: str) -> dict:
     with psycopg.connect(database_url, connect_timeout=8) as connection:
         with connection.cursor() as cursor:
@@ -166,8 +209,15 @@ def inspect_rls_coverage(database_url: str) -> dict:
             cursor.execute(RLS_COVERAGE_SQL)
             columns = [column.name for column in cursor.description]
             rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+            cursor.execute(PUBLIC_VIEW_PRIVILEGE_SQL)
+            view_columns = [column.name for column in cursor.description]
+            view_rows = [dict(zip(view_columns, row)) for row in cursor.fetchall()]
         connection.rollback()
-    return evaluate_coverage(rows)
+    result = evaluate_coverage(rows)
+    view_result = evaluate_public_view_privileges(view_rows)
+    result["public_view_audit"] = view_result
+    result["passed"] = result["passed"] and view_result["passed"]
+    return result
 
 
 def main() -> int:
@@ -187,7 +237,7 @@ def main() -> int:
     if not result["passed"]:
         print("FAIL: staging RLS coverage release gate is not satisfied.", file=sys.stderr)
         return 1
-    print("PASS: RLS coverage inventory gate satisfied; tenant predicate validation remains separate.")
+    print("PASS: table and public-view inventory gates satisfied; tenant predicate validation remains separate.")
     return 0
 
 
