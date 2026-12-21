@@ -150,9 +150,16 @@ BEGIN
         WHERE id = NEW.invoice_id AND school_id = NEW.school_id
         FOR UPDATE;
 
-        IF payment_student_id IS NULL OR invoice_student_id IS NULL THEN
-            RAISE EXCEPTION 'Payment allocation references a missing or cross-school record'
-                USING ERRCODE = '23503';
+        IF payment_student_id IS NULL THEN
+            RAISE EXCEPTION 'Payment allocation references a missing or cross-school payment'
+                USING ERRCODE = '23503',
+                      CONSTRAINT = 'fk_payment_allocation_payment_school';
+        END IF;
+
+        IF invoice_student_id IS NULL THEN
+            RAISE EXCEPTION 'Payment allocation references a missing or cross-school invoice'
+                USING ERRCODE = '23503',
+                      CONSTRAINT = 'fk_payment_allocation_invoice_school';
         END IF;
 
         IF payment_student_id <> invoice_student_id THEN
