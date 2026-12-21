@@ -66,6 +66,16 @@ SELECT
         SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
         FROM pg_roles WHERE rolname = 'chikoro_runtime'
     ), true) AS runtime_role_has_elevated_privileges,
+    EXISTS (
+        SELECT 1
+        FROM pg_roles AS runtime
+        CROSS JOIN pg_roles AS elevated
+        WHERE runtime.rolname = 'chikoro_runtime'
+          AND elevated.rolname <> runtime.rolname
+          AND (elevated.rolsuper OR elevated.rolbypassrls
+               OR elevated.rolcreaterole OR elevated.rolcreatedb)
+          AND pg_has_role(runtime.oid, elevated.oid, 'USAGE')
+    ) AS runtime_role_has_elevated_membership,
     CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
          THEN (
             has_table_privilege('chikoro_runtime', c.oid, 'SELECT')
@@ -152,6 +162,9 @@ def evaluate_coverage(rows: list[dict]) -> dict:
     runtime_role_has_elevated_privileges = bool(rows) and any(
         row["runtime_role_has_elevated_privileges"] for row in rows
     )
+    runtime_role_has_elevated_membership = bool(rows) and any(
+        row["runtime_role_has_elevated_membership"] for row in rows
+    )
     return {
         "table_count": len(rows),
         "rls_disabled_tables": rls_disabled,
@@ -164,12 +177,14 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         ),
         "runtime_role_exists": runtime_role_exists,
         "runtime_role_has_elevated_privileges": runtime_role_has_elevated_privileges,
+        "runtime_role_has_elevated_membership": runtime_role_has_elevated_membership,
         "runtime_role_grant_tables": sorted(
             row["table_name"] for row in rows if row["runtime_role_has_table_privileges"]
         ),
         "passed": bool(rows) and runtime_role_exists and not rls_disabled
         and not client_grants_without_policies and not runtime_grants_without_policies
-        and not runtime_role_has_elevated_privileges,
+        and not runtime_role_has_elevated_privileges
+        and not runtime_role_has_elevated_membership,
         "limitations": [
             "Policy count does not validate policy predicates or cross-school isolation.",
             "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
