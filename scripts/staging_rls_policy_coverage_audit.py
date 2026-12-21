@@ -212,6 +212,53 @@ def evaluate_default_function_privileges(rows: list[dict]) -> dict:
     }
 
 
+PUBLIC_SECURITY_DEFINER_FUNCTION_SQL = """
+SELECT
+    n.nspname::text AS schema_name,
+    p.proname::text AS function_name,
+    pg_get_function_identity_arguments(p.oid)::text AS identity_arguments,
+    p.proconfig AS function_settings,
+    has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+    has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        AS authenticated_can_execute
+FROM pg_proc AS p
+JOIN pg_namespace AS n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.prokind = 'f'
+  AND p.prosecdef
+ORDER BY n.nspname, p.proname, identity_arguments
+"""
+
+
+def evaluate_public_security_definer_functions(rows: list[dict]) -> dict:
+    """Fail browser-callable SECURITY DEFINER functions without a pinned safe path."""
+    exposed = []
+    unsafe_search_path = []
+    for row in rows:
+        if not (row["anon_can_execute"] or row["authenticated_can_execute"]):
+            continue
+        identity = "{}.{}({})".format(row["schema_name"], row["function_name"], row["identity_arguments"])
+        exposed.append(identity)
+        settings = row.get("function_settings") or []
+        paths = [item.split("=", 1)[1].strip() for item in settings
+                 if item.lower().startswith("search_path=")]
+        if not paths:
+            unsafe_search_path.append(identity)
+            continue
+        path = paths[-1].lower().replace(" ", "")
+        if "public" in path.split(",") or "$user" in path or not path.endswith("pg_temp"):
+            unsafe_search_path.append(identity)
+    return {
+        "browser_executable_security_definer_functions": sorted(exposed),
+        "security_definer_functions_without_safe_search_path": sorted(unsafe_search_path),
+        "passed": not unsafe_search_path,
+        "limitations": [
+            "Only SECURITY DEFINER functions in the exposed public schema are inventoried.",
+            "Function body authorization and dynamic SQL require separate code review.",
+        ],
+    }
+
+
 def evaluate_coverage(rows: list[dict]) -> dict:
     """Summarize catalog rows without treating service_role as a tenant role."""
     rls_disabled = sorted(row["table_name"] for row in rows if not row["rls_enabled"])
@@ -307,16 +354,22 @@ def inspect_rls_coverage(database_url: str) -> dict:
             cursor.execute(DEFAULT_FUNCTION_PRIVILEGE_SQL)
             function_columns = [column.name for column in cursor.description]
             function_rows = [dict(zip(function_columns, row)) for row in cursor.fetchall()]
+            cursor.execute(PUBLIC_SECURITY_DEFINER_FUNCTION_SQL)
+            definer_columns = [column.name for column in cursor.description]
+            definer_rows = [dict(zip(definer_columns, row)) for row in cursor.fetchall()]
         connection.rollback()
     result = evaluate_coverage(rows)
     view_result = evaluate_public_view_privileges(view_rows)
     default_result = evaluate_default_table_privileges(default_rows)
     function_result = evaluate_default_function_privileges(function_rows)
+    definer_result = evaluate_public_security_definer_functions(definer_rows)
     result["public_view_audit"] = view_result
     result["default_table_privilege_audit"] = default_result
     result["default_function_privilege_audit"] = function_result
+    result["public_security_definer_function_audit"] = definer_result
     result["passed"] = (result["passed"] and view_result["passed"]
-                        and default_result["passed"] and function_result["passed"])
+                        and default_result["passed"] and function_result["passed"]
+                        and definer_result["passed"])
     return result
 
 
