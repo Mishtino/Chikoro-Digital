@@ -29,7 +29,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         )
 
     def row(self, name, *, policies=0, anon=False, authenticated=False,
-            service=True, runtime=False, runtime_grant=False, elevated=False, elevated_membership=False, runtime_set_membership=False, rls=True, force=False):
+            service=True, runtime=False, runtime_grant=False, elevated=False, elevated_membership=False, runtime_set_membership=False, runtime_owns=False, rls=True, force=False):
         return {
             "table_name": name,
             "rls_enabled": rls,
@@ -39,6 +39,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "authenticated_has_table_privileges": authenticated,
             "service_role_has_table_privileges": service,
             "runtime_role_exists": runtime,
+            "runtime_role_owns_table": runtime_owns,
             "runtime_role_has_table_privileges": runtime_grant,
             "runtime_role_has_elevated_privileges": elevated,
             "runtime_role_has_elevated_membership": elevated_membership,
@@ -127,6 +128,23 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         ])
         self.assertFalse(result["passed"])
         self.assertTrue(result["runtime_role_can_set_elevated_membership"])
+
+    def test_runtime_owned_table_requires_force_rls(self):
+        unsafe = evaluate_coverage([
+            self.row("payments", policies=1, runtime=True, runtime_owns=True, force=False),
+        ])
+        self.assertFalse(unsafe["passed"])
+        self.assertEqual(unsafe["runtime_owned_tables_without_force_rls"], ["payments"])
+
+        protected = evaluate_coverage([
+            self.row("payments", policies=1, runtime=True, runtime_owns=True, force=True),
+        ])
+        self.assertTrue(protected["passed"])
+        self.assertEqual(protected["runtime_owned_tables_without_force_rls"], [])
+
+    def test_catalog_query_detects_runtime_table_ownership(self):
+        self.assertIn("owner.rolname = 'chikoro_runtime'", RLS_COVERAGE_SQL)
+        self.assertIn("JOIN pg_roles AS owner ON owner.oid = c.relowner", RLS_COVERAGE_SQL)
 
     def test_catalog_query_detects_settable_elevated_roles(self):
         self.assertIn(
