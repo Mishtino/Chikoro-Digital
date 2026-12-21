@@ -138,24 +138,31 @@ AS $function$
 DECLARE
     payment_student_id integer;
     invoice_student_id integer;
+    payment_found boolean;
+    invoice_found boolean;
 BEGIN
     IF TG_TABLE_NAME = 'payment_allocations' THEN
         SELECT student_id INTO payment_student_id
         FROM public.payments
         WHERE id = NEW.payment_id AND school_id = NEW.school_id
         FOR UPDATE;
+        payment_found := FOUND;
 
         SELECT student_id INTO invoice_student_id
         FROM public.invoices
         WHERE id = NEW.invoice_id AND school_id = NEW.school_id
         FOR UPDATE;
+        invoice_found := FOUND;
 
-        IF payment_student_id IS NULL OR invoice_student_id IS NULL THEN
-            RAISE EXCEPTION 'Payment allocation references a missing or cross-school record'
-                USING ERRCODE = '23503';
+        -- Let the named composite foreign keys report missing or cross-school parents.
+        -- SELECT INTO alone cannot distinguish no row from an existing NULL value.
+        IF NOT payment_found OR NOT invoice_found THEN
+            RETURN NEW;
         END IF;
 
-        IF payment_student_id <> invoice_student_id THEN
+        IF payment_student_id IS NULL
+           OR invoice_student_id IS NULL
+           OR payment_student_id IS DISTINCT FROM invoice_student_id THEN
             RAISE EXCEPTION 'Payment allocation payment and invoice must belong to the same student'
                 USING ERRCODE = '23514';
         END IF;
@@ -167,7 +174,7 @@ BEGIN
             WHERE pa.payment_id = NEW.id
               AND (pa.school_id <> NEW.school_id
                    OR i.school_id <> NEW.school_id
-                   OR i.student_id <> NEW.student_id)
+                   OR i.student_id IS DISTINCT FROM NEW.student_id)
         ) THEN
             RAISE EXCEPTION 'Payment update would invalidate an existing learner allocation'
                 USING ERRCODE = '23514';
@@ -180,7 +187,7 @@ BEGIN
             WHERE pa.invoice_id = NEW.id
               AND (pa.school_id <> NEW.school_id
                    OR p.school_id <> NEW.school_id
-                   OR p.student_id <> NEW.student_id)
+                   OR p.student_id IS DISTINCT FROM NEW.student_id)
         ) THEN
             RAISE EXCEPTION 'Invoice update would invalidate an existing learner allocation'
                 USING ERRCODE = '23514';
