@@ -98,6 +98,10 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         missing_role = evaluate_coverage([self.row("profiles", policies=1, runtime=False)])
         disabled_rls = evaluate_coverage([self.row("profiles", policies=1, runtime=True, rls=False)])
         self.assertFalse(missing_role["passed"])
+        self.assertIn(
+            "Dedicated chikoro_runtime role is missing",
+            missing_role["runtime_identity_blockers"][0],
+        )
         self.assertFalse(disabled_rls["passed"])
         self.assertEqual(disabled_rls["rls_disabled_tables"], ["profiles"])
 
