@@ -196,6 +196,44 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertIn("has_table_privilege('authenticated', c.oid, 'SELECT')", PUBLIC_VIEW_PRIVILEGE_SQL)
 
     @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
+    def test_inventory_fails_when_future_public_tables_inherit_browser_grants(self, connect):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connect.return_value.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+        table_row = self.row("profiles", policies=1, runtime=True)
+        view_row = self.view_row("learner_summary")
+        default_row = {
+            "owner_role": "postgres",
+            "grantee": "authenticated",
+            "privilege_type": "INSERT",
+            "is_grantable": False,
+        }
+        cursor.execute.side_effect = lambda query: setattr(
+            cursor, "description",
+            [type("Column", (), {"name": key}) for key in (
+                table_row if query == RLS_COVERAGE_SQL else
+                view_row if query == PUBLIC_VIEW_PRIVILEGE_SQL else default_row
+            )],
+        )
+        cursor.fetchall.side_effect = [
+            [tuple(table_row.values())],
+            [],
+            [tuple(default_row.values())],
+        ]
+
+        result = inspect_rls_coverage(self.url)
+
+        self.assertFalse(result["default_table_privilege_audit"]["passed"])
+        self.assertEqual(
+            result["default_table_privilege_audit"]["browser_default_table_privileges"],
+            ["authenticated:INSERT"],
+        )
+        self.assertFalse(result["passed"])
+        self.assertEqual(cursor.execute.call_args_list[0].args[0], "SET TRANSACTION READ ONLY")
+        connection.rollback.assert_called_once()
+
+    @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
     def test_inventory_runs_read_only_and_audits_views_before_rollback(self, connect):
         connection = MagicMock()
         cursor = MagicMock()
