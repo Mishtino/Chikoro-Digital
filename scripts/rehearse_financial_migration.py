@@ -282,6 +282,23 @@ def run():
         )}
         assert names == set(expected), f"Missing constraints: {set(expected) - names}"
 
+        # The stronger tenant-aware composite keys replace, rather than merely
+        # supplement, the canonical single-column allocation foreign keys.
+        legacy_allocation_foreign_keys = {
+            "payment_allocations_payment_id_fkey",
+            "payment_allocations_invoice_id_fkey",
+        }
+        remaining_legacy_foreign_keys = {
+            row[0] for row in db.execute(
+                "SELECT conname FROM pg_constraint WHERE conrelid = 'public.payment_allocations'::regclass AND conname = ANY(%s)",
+                (list(legacy_allocation_foreign_keys),),
+            )
+        }
+        assert not remaining_legacy_foreign_keys, (
+            "Legacy allocation foreign keys remain alongside tenant-aware keys: "
+            f"{remaining_legacy_foreign_keys}"
+        )
+
         # Seed a valid allocation, then verify the uniqueness backstop rejects a repeat.
         db.execute("INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 5)")
         rejected = (

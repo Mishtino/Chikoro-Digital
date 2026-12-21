@@ -115,6 +115,15 @@ BEGIN
 END
 $$;
 
+-- The canonical schema already created single-column FKs on payment_id
+-- and invoice_id. Keep only the stronger tenant-aware composite constraints:
+-- otherwise PostgreSQL may report the legacy constraint name first for a
+-- missing parent, defeating the named-constraint contract in the rehearsal.
+ALTER TABLE public.payment_allocations
+    DROP CONSTRAINT IF EXISTS payment_allocations_payment_id_fkey;
+ALTER TABLE public.payment_allocations
+    DROP CONSTRAINT IF EXISTS payment_allocations_invoice_id_fkey;
+
 ALTER TABLE public.payment_allocations
     ADD CONSTRAINT fk_payment_allocation_payment_school
     FOREIGN KEY (school_id, payment_id)

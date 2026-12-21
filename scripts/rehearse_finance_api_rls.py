@@ -64,7 +64,19 @@ def run():
                         {"id":UUID(int=uid),"local":uid,"role":profile_role,"school":school})
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
-                connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20),(90,1,1,2,5)"))
+                # Keep API fixtures valid under the database-level learner-integrity trigger.
+                connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20)"))
+                # Prove the trigger rejects a same-school cross-student allocation instead
+                # of seeding impossible corrupt data that the hardened schema forbids.
+                invalid_allocation = connection.begin_nested()
+                try:
+                    connection.execute(text("INSERT INTO public.payment_allocations VALUES (90,1,1,2,5)"))
+                except DBAPIError as exc:
+                    assert getattr(exc.orig, "sqlstate", None) == "23514"
+                    invalid_allocation.rollback()
+                else:
+                    invalid_allocation.rollback()
+                    raise AssertionError("Same-school cross-student allocation unexpectedly succeeded")
                 connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
                     VALUES (90,1,3,'BAD-STUDENT',999)"""))
                 connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
