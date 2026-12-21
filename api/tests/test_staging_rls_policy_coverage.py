@@ -278,6 +278,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             [tuple(view_row.values())],
             [],
             [],
+            [],
         ]
 
         result = inspect_rls_coverage(self.url)
