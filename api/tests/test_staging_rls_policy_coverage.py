@@ -25,7 +25,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         )
 
     def row(self, name, *, policies=0, anon=False, authenticated=False,
-            service=True, runtime=False, runtime_grant=False, elevated=False, elevated_membership=False, rls=True, force=False):
+            service=True, runtime=False, runtime_grant=False, elevated=False, elevated_membership=False, runtime_set_membership=False, rls=True, force=False):
         return {
             "table_name": name,
             "rls_enabled": rls,
@@ -38,6 +38,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             "runtime_role_has_table_privileges": runtime_grant,
             "runtime_role_has_elevated_privileges": elevated,
             "runtime_role_has_elevated_membership": elevated_membership,
+            "runtime_role_can_set_elevated_membership": runtime_set_membership,
         }
 
     def view_row(self, name, *, kind="v", invoker=False, anon=False, authenticated=False):
@@ -113,6 +114,19 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertIn("runtime.rolname = 'chikoro_runtime'", RLS_COVERAGE_SQL)
         self.assertIn(
             "pg_has_role(runtime.oid, elevated.oid, 'USAGE')",
+            RLS_COVERAGE_SQL,
+        )
+
+    def test_settable_elevated_runtime_membership_fails_gate(self):
+        result = evaluate_coverage([
+            self.row("profiles", policies=1, runtime=True, runtime_set_membership=True),
+        ])
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["runtime_role_can_set_elevated_membership"])
+
+    def test_catalog_query_detects_settable_elevated_roles(self):
+        self.assertIn(
+            "pg_has_role(runtime.oid, elevated.oid, 'SET')",
             RLS_COVERAGE_SQL,
         )
 
