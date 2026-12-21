@@ -24,6 +24,7 @@ ALLOWED_SCHEMES = {"postgres", "postgresql"}
 RLS_COVERAGE_SQL = """
 SELECT
     c.relname::text AS table_name,
+    owner.rolname::text AS table_owner,
     c.relrowsecurity AS rls_enabled,
     c.relforcerowsecurity AS force_rls,
     (SELECT count(*)::integer
@@ -62,6 +63,7 @@ SELECT
     ) AS service_role_has_table_privileges,
     EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'chikoro_runtime')
         AS runtime_role_exists,
+    (owner.rolname = 'chikoro_runtime') AS runtime_role_owns_table,
     COALESCE((
         SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
         FROM pg_roles WHERE rolname = 'chikoro_runtime'
@@ -101,6 +103,7 @@ SELECT
     END AS runtime_role_has_table_privileges
 FROM pg_class AS c
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
+JOIN pg_roles AS owner ON owner.oid = c.relowner
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
 ORDER BY c.relname
 """
@@ -278,6 +281,10 @@ def evaluate_coverage(rows: list[dict]) -> dict:
     runtime_role_has_elevated_privileges = bool(rows) and any(
         row["runtime_role_has_elevated_privileges"] for row in rows
     )
+    runtime_owned_without_force = sorted(
+        row['table_name'] for row in rows
+        if row['runtime_role_owns_table'] and not row['force_rls']
+    )
     runtime_role_has_elevated_membership = bool(rows) and any(
         row["runtime_role_has_elevated_membership"] for row in rows
     )
@@ -296,6 +303,7 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         ),
         "runtime_role_exists": runtime_role_exists,
         "runtime_role_has_elevated_privileges": runtime_role_has_elevated_privileges,
+        "runtime_owned_tables_without_force_rls": runtime_owned_without_force,
         "runtime_role_has_elevated_membership": runtime_role_has_elevated_membership,
         "runtime_role_can_set_elevated_membership": runtime_role_can_set_elevated_membership,
         "runtime_role_grant_tables": sorted(
@@ -305,11 +313,12 @@ def evaluate_coverage(rows: list[dict]) -> dict:
         and not client_grants_without_policies and not runtime_grants_without_policies
         and not runtime_role_has_elevated_privileges
         and not runtime_role_has_elevated_membership
-        and not runtime_role_can_set_elevated_membership,
+        and not runtime_role_can_set_elevated_membership
+        and not runtime_owned_without_force,
         "limitations": [
             "Policy count does not validate policy predicates or cross-school isolation.",
             "service_role bypasses RLS; its grants do not establish a safe tenant runtime.",
-            "FORCE ROW LEVEL SECURITY is reported separately and must be reviewed with table ownership.",
+            "Runtime-owned tables require FORCE ROW LEVEL SECURITY because table owners otherwise bypass RLS.",
         ],
     }
 
