@@ -110,8 +110,9 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertTrue(result["runtime_role_has_elevated_membership"])
 
     def test_catalog_query_detects_effective_inherited_elevated_roles(self):
+        self.assertIn("runtime.rolname = 'chikoro_runtime'", RLS_COVERAGE_SQL)
         self.assertIn(
-            "pg_has_role('chikoro_runtime', elevated.oid, 'USAGE')",
+            "pg_has_role(runtime.oid, elevated.oid, 'USAGE')",
             RLS_COVERAGE_SQL,
         )
 
