@@ -171,6 +171,23 @@ ORDER BY owner.rolname, grantee.rolname NULLS FIRST, acl.privilege_type
 """
 
 
+DEFAULT_FUNCTION_PRIVILEGE_SQL = """
+SELECT owner.rolname::text AS owner_role,
+       COALESCE(grantee.rolname, 'PUBLIC')::text AS grantee,
+       acl.privilege_type::text AS privilege_type,
+       acl.is_grantable
+FROM pg_default_acl AS defaults
+JOIN pg_namespace AS namespace ON namespace.oid = defaults.defaclnamespace
+JOIN pg_roles AS owner ON owner.oid = defaults.defaclrole
+CROSS JOIN LATERAL aclexplode(defaults.defaclacl) AS acl
+LEFT JOIN pg_roles AS grantee ON grantee.oid = acl.grantee
+WHERE namespace.nspname = 'public'
+  AND defaults.defaclobjtype = 'f'
+  AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+ORDER BY owner.rolname, grantee.rolname NULLS FIRST, acl.privilege_type
+"""
+
+
 def evaluate_default_table_privileges(rows: list[dict]) -> dict:
     grants = sorted({f"{row['grantee']}:{row['privilege_type']}" for row in rows})
     return {
@@ -179,6 +196,18 @@ def evaluate_default_table_privileges(rows: list[dict]) -> dict:
         "limitations": [
             "Existing object grants are audited separately.",
             "Schema USAGE and function EXECUTE defaults are separate privilege surfaces.",
+        ],
+    }
+
+
+def evaluate_default_function_privileges(rows: list[dict]) -> dict:
+    """Fail when browser roles or PUBLIC inherit EXECUTE on future public functions."""
+    grants = sorted({f"{row['grantee']}:{row['privilege_type']}" for row in rows})
+    return {
+        "browser_default_function_privileges": grants,
+        "passed": not grants,
+        "limitations": [
+            "Existing function ACLs and SECURITY DEFINER search_path safety are audited separately.",
         ],
     }
 
@@ -275,13 +304,19 @@ def inspect_rls_coverage(database_url: str) -> dict:
             cursor.execute(DEFAULT_TABLE_PRIVILEGE_SQL)
             default_columns = [column.name for column in cursor.description]
             default_rows = [dict(zip(default_columns, row)) for row in cursor.fetchall()]
+            cursor.execute(DEFAULT_FUNCTION_PRIVILEGE_SQL)
+            function_columns = [column.name for column in cursor.description]
+            function_rows = [dict(zip(function_columns, row)) for row in cursor.fetchall()]
         connection.rollback()
     result = evaluate_coverage(rows)
     view_result = evaluate_public_view_privileges(view_rows)
     default_result = evaluate_default_table_privileges(default_rows)
+    function_result = evaluate_default_function_privileges(function_rows)
     result["public_view_audit"] = view_result
     result["default_table_privilege_audit"] = default_result
-    result["passed"] = result["passed"] and view_result["passed"] and default_result["passed"]
+    result["default_function_privilege_audit"] = function_result
+    result["passed"] = (result["passed"] and view_result["passed"]
+                        and default_result["passed"] and function_result["passed"])
     return result
 
 
