@@ -153,6 +153,36 @@ def validate_staging_database_url(database_url: str, acknowledgement: str) -> tu
     return True, "Exact Chikoro staging database target verified."
 
 
+
+DEFAULT_TABLE_PRIVILEGE_SQL = """
+SELECT owner.rolname::text AS owner_role,
+       COALESCE(grantee.rolname, 'PUBLIC')::text AS grantee,
+       acl.privilege_type::text AS privilege_type,
+       acl.is_grantable
+FROM pg_default_acl AS defaults
+JOIN pg_namespace AS namespace ON namespace.oid = defaults.defaclnamespace
+JOIN pg_roles AS owner ON owner.oid = defaults.defaclrole
+CROSS JOIN LATERAL aclexplode(defaults.defaclacl) AS acl
+LEFT JOIN pg_roles AS grantee ON grantee.oid = acl.grantee
+WHERE namespace.nspname = 'public'
+  AND defaults.defaclobjtype = 'r'
+  AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+ORDER BY owner.rolname, grantee.rolname NULLS FIRST, acl.privilege_type
+"""
+
+
+def evaluate_default_table_privileges(rows: list[dict]) -> dict:
+    grants = sorted({f"{row['grantee']}:{row['privilege_type']}" for row in rows})
+    return {
+        "browser_default_table_privileges": grants,
+        "passed": not grants,
+        "limitations": [
+            "Existing object grants are audited separately.",
+            "Schema USAGE and function EXECUTE defaults are separate privilege surfaces.",
+        ],
+    }
+
+
 def evaluate_coverage(rows: list[dict]) -> dict:
     """Summarize catalog rows without treating service_role as a tenant role."""
     rls_disabled = sorted(row["table_name"] for row in rows if not row["rls_enabled"])
@@ -242,11 +272,16 @@ def inspect_rls_coverage(database_url: str) -> dict:
             cursor.execute(PUBLIC_VIEW_PRIVILEGE_SQL)
             view_columns = [column.name for column in cursor.description]
             view_rows = [dict(zip(view_columns, row)) for row in cursor.fetchall()]
+            cursor.execute(DEFAULT_TABLE_PRIVILEGE_SQL)
+            default_columns = [column.name for column in cursor.description]
+            default_rows = [dict(zip(default_columns, row)) for row in cursor.fetchall()]
         connection.rollback()
     result = evaluate_coverage(rows)
     view_result = evaluate_public_view_privileges(view_rows)
+    default_result = evaluate_default_table_privileges(default_rows)
     result["public_view_audit"] = view_result
-    result["passed"] = result["passed"] and view_result["passed"]
+    result["default_table_privilege_audit"] = default_result
+    result["passed"] = result["passed"] and view_result["passed"] and default_result["passed"]
     return result
 
 

@@ -9,9 +9,11 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from scripts.staging_rls_policy_coverage_audit import (
     PUBLIC_VIEW_PRIVILEGE_SQL,
+    DEFAULT_TABLE_PRIVILEGE_SQL,
     RLS_COVERAGE_SQL,
     evaluate_coverage,
     evaluate_public_view_privileges,
+    evaluate_default_table_privileges,
     inspect_rls_coverage,
     validate_staging_database_url,
 )
@@ -130,6 +132,26 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
             RLS_COVERAGE_SQL,
         )
 
+    def test_default_browser_table_privileges_fail_gate(self):
+        result = evaluate_default_table_privileges([
+            {"grantee": "anon", "privilege_type": "SELECT"},
+            {"grantee": "authenticated", "privilege_type": "UPDATE"},
+            {"grantee": "PUBLIC", "privilege_type": "INSERT"},
+        ])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["browser_default_table_privileges"],
+                         ["PUBLIC:INSERT", "anon:SELECT", "authenticated:UPDATE"])
+
+    def test_empty_default_browser_table_privileges_pass(self):
+        result = evaluate_default_table_privileges([])
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["browser_default_table_privileges"], [])
+
+    def test_default_acl_query_only_audits_public_table_defaults(self):
+        self.assertIn("defaults.defaclobjtype = 'r'", DEFAULT_TABLE_PRIVILEGE_SQL)
+        self.assertIn("acl.grantee = 0", DEFAULT_TABLE_PRIVILEGE_SQL)
+        self.assertIn("grantee.rolname IN ('anon', 'authenticated')", DEFAULT_TABLE_PRIVILEGE_SQL)
+
     def test_catalog_query_includes_partitioned_parent_tables(self):
         self.assertIn("c.relkind IN ('r', 'p')", RLS_COVERAGE_SQL)
 
@@ -174,6 +196,44 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertIn("has_table_privilege('authenticated', c.oid, 'SELECT')", PUBLIC_VIEW_PRIVILEGE_SQL)
 
     @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
+    def test_inventory_fails_when_future_public_tables_inherit_browser_grants(self, connect):
+        connection = MagicMock()
+        cursor = MagicMock()
+        connect.return_value.__enter__.return_value = connection
+        connection.cursor.return_value.__enter__.return_value = cursor
+        table_row = self.row("profiles", policies=1, runtime=True)
+        view_row = self.view_row("learner_summary")
+        default_row = {
+            "owner_role": "postgres",
+            "grantee": "authenticated",
+            "privilege_type": "INSERT",
+            "is_grantable": False,
+        }
+        cursor.execute.side_effect = lambda query: setattr(
+            cursor, "description",
+            [type("Column", (), {"name": key}) for key in (
+                table_row if query == RLS_COVERAGE_SQL else
+                view_row if query == PUBLIC_VIEW_PRIVILEGE_SQL else default_row
+            )],
+        )
+        cursor.fetchall.side_effect = [
+            [tuple(table_row.values())],
+            [],
+            [tuple(default_row.values())],
+        ]
+
+        result = inspect_rls_coverage(self.url)
+
+        self.assertFalse(result["default_table_privilege_audit"]["passed"])
+        self.assertEqual(
+            result["default_table_privilege_audit"]["browser_default_table_privileges"],
+            ["authenticated:INSERT"],
+        )
+        self.assertFalse(result["passed"])
+        self.assertEqual(cursor.execute.call_args_list[0].args[0], "SET TRANSACTION READ ONLY")
+        connection.rollback.assert_called_once()
+
+    @patch("scripts.staging_rls_policy_coverage_audit.psycopg.connect")
     def test_inventory_runs_read_only_and_audits_views_before_rollback(self, connect):
         connection = MagicMock()
         cursor = MagicMock()
@@ -181,15 +241,17 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         connection.cursor.return_value.__enter__.return_value = cursor
         table_row = self.row("profiles", policies=1, authenticated=True, runtime=True)
         view_row = self.view_row("learner_summary", authenticated=True)
+        default_row = {"owner_role": "postgres", "grantee": "anon", "privilege_type": "SELECT", "is_grantable": False}
         cursor.execute.side_effect = lambda query: setattr(
             cursor, "description",
             [type("Column", (), {"name": key}) for key in (
-                table_row if query == RLS_COVERAGE_SQL else view_row
+                table_row if query == RLS_COVERAGE_SQL else view_row if query == PUBLIC_VIEW_PRIVILEGE_SQL else default_row
             )],
         )
         cursor.fetchall.side_effect = [
             [tuple(table_row.values())],
             [tuple(view_row.values())],
+            [],
         ]
 
         result = inspect_rls_coverage(self.url)
@@ -197,6 +259,7 @@ class StagingRlsPolicyCoverageTests(unittest.TestCase):
         self.assertEqual(cursor.execute.call_args_list[0].args[0], "SET TRANSACTION READ ONLY")
         self.assertEqual(cursor.execute.call_args_list[1].args[0], RLS_COVERAGE_SQL)
         self.assertEqual(cursor.execute.call_args_list[2].args[0], PUBLIC_VIEW_PRIVILEGE_SQL)
+        self.assertEqual(cursor.execute.call_args_list[3].args[0], DEFAULT_TABLE_PRIVILEGE_SQL)
         connection.rollback.assert_called_once()
         self.assertFalse(result["public_view_audit"]["passed"])
         self.assertFalse(result["passed"])
