@@ -121,6 +121,9 @@ $$;
 ALTER TABLE public.payment_allocations
     ALTER COLUMN student_id SET NOT NULL;
 
+CREATE INDEX ix_payment_allocations_student_id
+    ON public.payment_allocations (student_id);
+
 ALTER TABLE public.invoices
     ADD CONSTRAINT uq_invoice_school_student_id
     UNIQUE (school_id, student_id, id);
