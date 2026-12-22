@@ -63,7 +63,38 @@ SELECT
         FROM pg_index i
         JOIN pg_class idx ON idx.oid = i.indexrelid
         WHERE i.indrelid = c.oid
-    ), '[]'::jsonb) AS indexes
+    ), '[]'::jsonb) AS indexes,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'name', pol.policyname,
+                'roles', pol.roles,
+                'command', pol.cmd,
+                'using', pol.qual,
+                'with_check', pol.with_check
+            ) ORDER BY pol.policyname
+        )
+        FROM pg_policies pol
+        WHERE pol.schemaname = split_part(r.qualified_name, '.', 1)
+          AND pol.tablename = split_part(r.qualified_name, '.', 2)
+    ), '[]'::jsonb) AS policies,
+    COALESCE((
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'role', roles.role_name,
+                'select', has_table_privilege(roles.role_name, c.oid, 'SELECT'),
+                'insert', has_table_privilege(roles.role_name, c.oid, 'INSERT'),
+                'update', has_table_privilege(roles.role_name, c.oid, 'UPDATE'),
+                'delete', has_table_privilege(roles.role_name, c.oid, 'DELETE'),
+                'references', has_table_privilege(roles.role_name, c.oid, 'REFERENCES'),
+                'trigger', has_table_privilege(roles.role_name, c.oid, 'TRIGGER'),
+                'truncate', has_table_privilege(roles.role_name, c.oid, 'TRUNCATE')
+            ) ORDER BY roles.role_name
+        )
+        FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS roles(role_name)
+        WHERE c.oid IS NOT NULL
+          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = roles.role_name)
+    ), '[]'::jsonb) AS effective_role_privileges
 FROM resolved r
 LEFT JOIN pg_class c ON c.oid = r.relation
 ORDER BY r.qualified_name;
