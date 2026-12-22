@@ -14,9 +14,13 @@ MIGRATION = (
 
 def test_profile_bootstrap_trigger_uses_catalog_only_search_path():
     sql = MIGRATION.read_text(encoding="utf-8").lower()
+    # Ignore leading SQL comments when checking transaction boundaries.
+    executable_sql = "\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    ).strip()
 
-    assert sql.strip().startswith("begin;")
-    assert sql.strip().endswith("commit;")
+    assert executable_sql.startswith("begin;")
+    assert executable_sql.endswith("commit;")
     assert (
         "alter function private.handle_new_auth_user() "
         "set search_path = pg_catalog;"
