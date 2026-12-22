@@ -6,6 +6,7 @@ WITH target_relations AS (
         'public.paynow_attempts',
         'public.payments',
         'public.payment_allocations',
+        'public.receipts',
         'public.invoices',
         'public.students'
     ]) AS qualified_name

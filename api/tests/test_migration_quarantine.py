@@ -184,6 +184,7 @@ def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
         "public.paynow_attempts",
         "public.payments",
         "public.payment_allocations",
+        "public.receipts",
         "public.invoices",
         "public.students",
     ):
