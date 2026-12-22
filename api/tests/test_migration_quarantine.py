@@ -57,3 +57,29 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_financial_migration_enforces_student_and_receipt_tenant_foreign_keys():
+    sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
+        encoding="utf-8"
+    ).lower()
+    assert "add column student_id integer" in sql
+    assert "set student_id = p.student_id" in sql
+    assert "alter column student_id set not null" in sql
+    assert "foreign key (school_id, student_id, payment_id)" in sql
+    assert "foreign key (school_id, student_id, invoice_id)" in sql
+    assert "r.school_id <> p.school_id" in sql
+    assert "foreign key (school_id, payment_id)" in sql
+    assert "fk_receipt_payment_school" in sql
+
+
+def test_financial_models_mirror_student_and_receipt_tenant_constraints():
+    model = (ROOT / "api" / "app" / "models" / "payment.py").read_text(
+        encoding="utf-8"
+    ).lower()
+    assert 'uniqueconstraint("school_id", "student_id", "id", name="uq_invoice_school_student_id")' in model
+    assert 'uniqueconstraint("school_id", "student_id", "id", name="uq_payment_school_student_id")' in model
+    assert '["school_id", "student_id", "payment_id"]' in model
+    assert '["school_id", "student_id", "invoice_id"]' in model
+    assert '["school_id", "payment_id"]' in model
+    assert 'name="fk_receipt_payment_school"' in model
