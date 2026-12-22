@@ -3,11 +3,13 @@
 These checks are static safety gates, not a substitute for running SQL against
 an isolated PostgreSQL staging clone.
 """
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
 PROPOSED = ROOT / "supabase" / "proposed_migrations"
+PAYNOW_PREFLIGHT = ROOT / "supabase" / "rehearsal" / "paynow_baseline_inventory.sql"
 
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
@@ -57,3 +59,34 @@ def test_financial_migration_rejects_cross_student_allocations():
     assert "pa.school_id <> i.school_id" in sql
     assert "p.student_id <> i.student_id" in sql
     assert "raise exception 'cross-school or cross-student payment allocations exist" in sql
+
+
+def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
+    sql = PAYNOW_PREFLIGHT.read_text(encoding="utf-8")
+    uncommented = "\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    )
+    lowered = uncommented.lower()
+
+    assert lowered.lstrip().startswith("with target_relations as")
+    assert "to_regclass" in lowered
+    assert "pg_constraint" in lowered
+    assert "information_schema.columns" in lowered
+    assert "pg_index" in lowered
+    assert "relrowsecurity" in lowered
+    assert "relforcerowsecurity" in lowered
+    assert "has_table_privilege" in lowered
+    for relation in (
+        "public.paynow_attempts",
+        "public.payments",
+        "public.payment_allocations",
+        "public.invoices",
+        "public.students",
+    ):
+        assert relation in lowered
+
+    mutating_statement = re.compile(
+        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
+    )
+    assert not mutating_statement.search(uncommented)
+    assert lowered.rstrip().endswith(";")
