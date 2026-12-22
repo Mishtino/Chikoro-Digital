@@ -150,6 +150,6 @@ def test_rls_zero_policy_audit_is_read_only_and_scoped_to_public_tables():
         line for line in sql.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
-        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
     )
     assert not mutating_statement.search(uncommented)
