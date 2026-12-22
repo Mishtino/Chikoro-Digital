@@ -129,3 +129,27 @@ def test_runtime_role_membership_audit_covers_transitive_escalation_read_only():
         r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
     )
     assert not mutating_statement.search(uncommented)
+
+
+def test_rls_zero_policy_audit_is_read_only_and_scoped_to_public_tables():
+    audit_path = ROOT / "supabase" / "rehearsal" / "rls_enabled_no_policy_audit.sql"
+    sql = audit_path.read_text(encoding="utf-8")
+    lowered = sql.lower()
+
+    assert "begin read only;" in lowered
+    assert "rollback;" in lowered
+    assert "pg_policy" in lowered
+    assert "relrowsecurity" in lowered
+    assert "relforcerowsecurity" in lowered
+    assert "has_table_privilege" in lowered
+    assert "n.nspname = 'public'" in lowered
+    assert "c.relkind in ('r', 'p')" in lowered
+    assert "having count(p.polname) = 0" in lowered
+
+    uncommented = "\\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    )
+    mutating_statement = re.compile(
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+    )
+    assert not mutating_statement.search(uncommented)
