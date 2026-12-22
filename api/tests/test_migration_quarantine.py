@@ -87,7 +87,7 @@ def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
         assert relation in lowered
 
     mutating_statement = re.compile(
-        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
     )
     assert not mutating_statement.search(uncommented)
     assert lowered.rstrip().endswith(";")
@@ -126,6 +126,6 @@ def test_runtime_role_membership_audit_covers_transitive_escalation_read_only():
         line for line in audit.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
-        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
     )
     assert not mutating_statement.search(uncommented)
