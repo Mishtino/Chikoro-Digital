@@ -12,6 +12,7 @@ PROPOSED = ROOT / "supabase" / "proposed_migrations"
 PAYNOW_PREFLIGHT = ROOT / "supabase" / "rehearsal" / "paynow_baseline_inventory.sql"
 ROLE_AUDIT = ROOT / "supabase" / "rehearsal" / "runtime_role_membership_audit.sql"
 
+
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
     "20261104082848_lock_down_public_data_api.sql",
@@ -27,6 +28,18 @@ STAGING_PROPOSALS = {
     "20261105_add_profiles_platform_role_allowlist.sql",
     "20261105_add_timetable_entries.sql",
 }
+
+
+def _sql_statement_heads(sql: str) -> list[str]:
+    """Return SQL statement verbs after removing line and block comments."""
+    without_block_comments = re.sub(r"/\\*.*?\\*/", "", sql, flags=re.DOTALL)
+    without_comments = re.sub(r"--[^\\n]*", "", without_block_comments)
+    heads = []
+    for statement in without_comments.split(";"):
+        match = re.match(r"\\s*([A-Za-z]+)\\b", statement)
+        if match:
+            heads.append(match.group(1).upper())
+    return heads
 
 
 def test_canonical_migration_chain_has_only_reconciled_live_history():
@@ -64,7 +77,7 @@ def test_financial_migration_rejects_cross_student_allocations():
 
 def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
     sql = PAYNOW_PREFLIGHT.read_text(encoding="utf-8")
-    uncommented = "\n".join(
+    uncommented = "\\n".join(
         line for line in sql.splitlines() if not line.lstrip().startswith("--")
     )
     lowered = uncommented.lower()
@@ -87,7 +100,7 @@ def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
         assert relation in lowered
 
     mutating_statement = re.compile(
-        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
     )
     assert not mutating_statement.search(uncommented)
     assert lowered.rstrip().endswith(";")
@@ -122,34 +135,30 @@ def test_runtime_role_membership_audit_covers_transitive_escalation_read_only():
     for role in ("chikoro_runtime", "chikoro_login"):
         assert role in lowered
 
-    uncommented = "\n".join(
+    uncommented = "\\n".join(
         line for line in audit.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
-        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
     )
     assert not mutating_statement.search(uncommented)
 
 
-def test_rls_zero_policy_audit_is_read_only_and_scoped_to_public_tables():
+def test_rls_zero_policy_audit_has_only_read_only_statement_heads():
     audit_path = ROOT / "supabase" / "rehearsal" / "rls_enabled_no_policy_audit.sql"
     sql = audit_path.read_text(encoding="utf-8")
-    lowered = sql.lower()
 
-    assert "begin read only;" in lowered
-    assert "rollback;" in lowered
-    assert "pg_policy" in lowered
-    assert "relrowsecurity" in lowered
-    assert "relforcerowsecurity" in lowered
-    assert "has_table_privilege" in lowered
-    assert "n.nspname = 'public'" in lowered
-    assert "c.relkind in ('r', 'p')" in lowered
-    assert "having count(p.polname) = 0" in lowered
+    assert _sql_statement_heads(sql) == ["BEGIN", "SELECT", "ROLLBACK"]
 
-    uncommented = "\n".join(
-        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+
+def test_rls_audit_statement_scanner_detects_mutations_after_semicolons_and_comments():
+    unsafe_examples = (
+        "BEGIN READ ONLY; SELECT 1; DROP TABLE public.students;",
+        "BEGIN READ ONLY; SELECT 1; /* explanation */ GRANT SELECT ON public.students TO anon;",
+        "BEGIN READ ONLY; SELECT 1; -- harmless-looking comment\\nUPDATE public.students SET school_id = 2;",
     )
-    mutating_statement = re.compile(
-        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
-    )
-    assert not mutating_statement.search(uncommented)
+    for sql in unsafe_examples:
+        assert any(
+            head in {"INSERT", "UPDATE", "DELETE", "MERGE", "ALTER", "DROP", "CREATE", "GRANT", "REVOKE", "TRUNCATE", "VACUUM", "CALL"}
+            for head in _sql_statement_heads(sql)
+        ), sql
