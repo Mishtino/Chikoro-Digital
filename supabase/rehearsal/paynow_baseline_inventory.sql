@@ -81,19 +81,19 @@ SELECT
     COALESCE((
         SELECT jsonb_agg(
             jsonb_build_object(
-                'role', role_name,
-                'select', has_table_privilege(role_name, c.oid, 'SELECT'),
-                'insert', has_table_privilege(role_name, c.oid, 'INSERT'),
-                'update', has_table_privilege(role_name, c.oid, 'UPDATE'),
-                'delete', has_table_privilege(role_name, c.oid, 'DELETE'),
-                'references', has_table_privilege(role_name, c.oid, 'REFERENCES'),
-                'trigger', has_table_privilege(role_name, c.oid, 'TRIGGER'),
-                'truncate', has_table_privilege(role_name, c.oid, 'TRUNCATE')
-            ) ORDER BY role_name
+                'role', roles.role_name,
+                'select', has_table_privilege(roles.role_name, c.oid, 'SELECT'),
+                'insert', has_table_privilege(roles.role_name, c.oid, 'INSERT'),
+                'update', has_table_privilege(roles.role_name, c.oid, 'UPDATE'),
+                'delete', has_table_privilege(roles.role_name, c.oid, 'DELETE'),
+                'references', has_table_privilege(roles.role_name, c.oid, 'REFERENCES'),
+                'trigger', has_table_privilege(roles.role_name, c.oid, 'TRIGGER'),
+                'truncate', has_table_privilege(roles.role_name, c.oid, 'TRUNCATE')
+            ) ORDER BY roles.role_name
         )
-        FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS role_name
+        FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS roles(role_name)
         WHERE c.oid IS NOT NULL
-          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name)
+          AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = roles.role_name)
     ), '[]'::jsonb) AS effective_role_privileges
 FROM resolved r
 LEFT JOIN pg_class c ON c.oid = r.relation
