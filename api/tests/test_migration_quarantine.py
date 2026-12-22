@@ -43,7 +43,7 @@ def _sql_statement_heads(sql: str) -> list[str]:
 
         if char == "-" and next_char == "-":
             index += 2
-            while index < length and sql[index] not in "\\r\\n":
+            while index < length and sql[index] not in "\r\n":
                 index += 1
             current.append(" ")
             continue
@@ -93,7 +93,7 @@ def _sql_statement_heads(sql: str) -> list[str]:
             continue
 
         if char == "$":
-            delimiter = re.match(r"\\$[A-Za-z_][A-Za-z_0-9]*\\$|\\$\\$", sql[index:])
+            delimiter = re.match(r"\$[A-Za-z_][A-Za-z_0-9]*\$|\$\$", sql[index:])
             if delimiter:
                 tag = delimiter.group(0)
                 start = index
@@ -120,7 +120,7 @@ def _sql_statement_heads(sql: str) -> list[str]:
 
     heads = []
     for statement in statements:
-        match = re.match(r"\\s*([A-Za-z]+)\\b", statement)
+        match = re.match(r"\s*([A-Za-z]+)\b", statement)
         if match:
             heads.append(match.group(1).upper())
     return heads
