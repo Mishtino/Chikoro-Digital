@@ -119,10 +119,10 @@ def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalat
     for role in ("chikoro_runtime", "chikoro_login"):
         assert role in lowered
 
-    uncommented = "\\n".join(
+    uncommented = "\n".join(
         line for line in audit.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
-        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
     )
     assert not mutating_statement.search(uncommented)
