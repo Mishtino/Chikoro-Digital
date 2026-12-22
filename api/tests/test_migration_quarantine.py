@@ -146,7 +146,7 @@ def test_rls_zero_policy_audit_is_read_only_and_scoped_to_public_tables():
     assert "c.relkind in ('r', 'p')" in lowered
     assert "having count(p.polname) = 0" in lowered
 
-    uncommented = "\\n".join(
+    uncommented = "\n".join(
         line for line in sql.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
