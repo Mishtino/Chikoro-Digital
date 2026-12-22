@@ -31,12 +31,96 @@ STAGING_PROPOSALS = {
 
 
 def _sql_statement_heads(sql: str) -> list[str]:
-    """Return SQL statement verbs after removing line and block comments."""
-    without_block_comments = re.sub(r"/\*.*?\*/", "", sql, flags=re.DOTALL)
-    without_comments = re.sub(r"--[^\n]*", "", without_block_comments)
+    """Return SQL statement verbs, respecting PostgreSQL quotes and comments."""
+    statements: list[str] = []
+    current: list[str] = []
+    index = 0
+    length = len(sql)
+
+    while index < length:
+        char = sql[index]
+        next_char = sql[index + 1] if index + 1 < length else ""
+
+        if char == "-" and next_char == "-":
+            index += 2
+            while index < length and sql[index] not in "\\r\\n":
+                index += 1
+            current.append(" ")
+            continue
+
+        if char == "/" and next_char == "*":
+            index += 2
+            depth = 1
+            while index < length and depth:
+                pair = sql[index:index + 2]
+                if pair == "/*":
+                    depth += 1
+                    index += 2
+                elif pair == "*/":
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            current.append(" ")
+            continue
+
+        if char == "'":
+            start = index
+            index += 1
+            while index < length:
+                if sql[index] == "'":
+                    if index + 1 < length and sql[index + 1] == "'":
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                index += 1
+            current.append(sql[start:index])
+            continue
+
+        if char == '"':
+            start = index
+            index += 1
+            while index < length:
+                if sql[index] == '"':
+                    if index + 1 < length and sql[index + 1] == '"':
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                index += 1
+            current.append(sql[start:index])
+            continue
+
+        if char == "$":
+            delimiter = re.match(r"\\$[A-Za-z_][A-Za-z_0-9]*\\$|\\$\\$", sql[index:])
+            if delimiter:
+                tag = delimiter.group(0)
+                start = index
+                index += len(tag)
+                end = sql.find(tag, index)
+                index = length if end < 0 else end + len(tag)
+                current.append(sql[start:index])
+                continue
+
+        if char == ";":
+            statement = "".join(current).strip()
+            if statement:
+                statements.append(statement)
+            current = []
+            index += 1
+            continue
+
+        current.append(char)
+        index += 1
+
+    trailing = "".join(current).strip()
+    if trailing:
+        statements.append(trailing)
+
     heads = []
-    for statement in without_comments.split(";"):
-        match = re.match(r"\s*([A-Za-z]+)\b", statement)
+    for statement in statements:
+        match = re.match(r"\\s*([A-Za-z]+)\\b", statement)
         if match:
             heads.append(match.group(1).upper())
     return heads
@@ -149,6 +233,22 @@ def test_rls_zero_policy_audit_has_only_read_only_statement_heads():
     sql = audit_path.read_text(encoding="utf-8")
 
     assert _sql_statement_heads(sql) == ["BEGIN", "SELECT", "ROLLBACK"]
+
+
+def test_sql_statement_scanner_ignores_semicolons_and_comment_markers_inside_literals():
+    safe_sql = """
+        BEGIN READ ONLY;
+        SELECT 'literal; -- not a comment; DROP TABLE fake';
+        SELECT $dollar; /* not a comment */ GRANT ALL$;
+        SELECT "quoted;--identifier";
+        ROLLBACK;
+    """
+    assert _sql_statement_heads(safe_sql) == ["BEGIN", "SELECT", "SELECT", "SELECT", "ROLLBACK"]
+
+
+def test_sql_statement_scanner_still_detects_mutation_after_quoted_literal():
+    unsafe_sql = "SELECT 'safe; -- still text'; DROP TABLE public.students;"
+    assert _sql_statement_heads(unsafe_sql) == ["SELECT", "DROP"]
 
 
 def test_rls_audit_statement_scanner_detects_mutations_after_semicolons_and_comments():
