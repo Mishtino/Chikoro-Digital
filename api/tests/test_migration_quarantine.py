@@ -239,7 +239,7 @@ def test_sql_statement_scanner_ignores_semicolons_and_comment_markers_inside_lit
     safe_sql = """
         BEGIN READ ONLY;
         SELECT 'literal; -- not a comment; DROP TABLE fake';
-        SELECT $dollar; /* not a comment */ GRANT ALL$;
+        SELECT $dollar$; /* not a comment */ GRANT ALL$dollar$;
         SELECT "quoted;--identifier";
         ROLLBACK;
     """
