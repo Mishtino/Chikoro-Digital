@@ -90,3 +90,39 @@ def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
     )
     assert not mutating_statement.search(uncommented)
     assert lowered.rstrip().endswith(";")
+
+
+def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalation():
+    audit = (
+        ROOT / "supabase" / "rehearsal" / "runtime_role_membership_audit.sql"
+    ).read_text(encoding="utf-8")
+    lowered = audit.lower()
+
+    assert lowered.startswith("-- read-only")
+    assert "begin read only;" in lowered
+    assert "rollback;" in lowered
+    assert "pg_roles" in lowered
+    assert "pg_auth_members" in lowered
+    for attribute in (
+        "rolcanlogin",
+        "rolsuper",
+        "rolcreaterole",
+        "rolcreatedb",
+        "rolinherit",
+        "rolbypassrls",
+        "inherit_option",
+        "set_option",
+        "admin_option",
+    ):
+        assert attribute in lowered
+
+    for role in ("chikoro_runtime", "chikoro_login"):
+        assert role in lowered
+
+    uncommented = "\\n".join(
+        line for line in audit.splitlines() if not line.lstrip().startswith("--")
+    )
+    mutating_statement = re.compile(
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
+    )
+    assert not mutating_statement.search(uncommented)
