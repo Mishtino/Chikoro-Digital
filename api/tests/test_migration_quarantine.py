@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "supabase" / "migrations"
 PROPOSED = ROOT / "supabase" / "proposed_migrations"
 PAYNOW_PREFLIGHT = ROOT / "supabase" / "rehearsal" / "paynow_baseline_inventory.sql"
+ROLE_AUDIT = ROOT / "supabase" / "rehearsal" / "runtime_role_membership_audit.sql"
 
 EXPECTED_APPLIED = {
     "20261104074727_create_profiles_identity_foundation.sql",
@@ -86,16 +87,14 @@ def test_paynow_baseline_inventory_is_catalog_only_and_covers_tenant_gates():
         assert relation in lowered
 
     mutating_statement = re.compile(
-        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
     )
     assert not mutating_statement.search(uncommented)
     assert lowered.rstrip().endswith(";")
 
 
-def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalation():
-    audit = (
-        ROOT / "supabase" / "rehearsal" / "runtime_role_membership_audit.sql"
-    ).read_text(encoding="utf-8")
+def test_runtime_role_membership_audit_covers_transitive_escalation_read_only():
+    audit = ROLE_AUDIT.read_text(encoding="utf-8")
     lowered = audit.lower()
 
     assert lowered.startswith("-- read-only")
@@ -103,6 +102,12 @@ def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalat
     assert "rollback;" in lowered
     assert "pg_roles" in lowered
     assert "pg_auth_members" in lowered
+    assert "with recursive membership_path" in lowered
+    assert "membership.roleid = any(path.role_path)" in lowered
+    assert "path.depth + 1" in lowered
+    assert "inherit_option" in lowered
+    assert "set_option" in lowered
+    assert "admin_option" in lowered
     for attribute in (
         "rolcanlogin",
         "rolsuper",
@@ -110,9 +115,7 @@ def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalat
         "rolcreatedb",
         "rolinherit",
         "rolbypassrls",
-        "inherit_option",
-        "set_option",
-        "admin_option",
+        "rolreplication",
     ):
         assert attribute in lowered
 
@@ -123,6 +126,6 @@ def test_runtime_role_membership_audit_is_read_only_and_checks_privilege_escalat
         line for line in audit.splitlines() if not line.lstrip().startswith("--")
     )
     mutating_statement = re.compile(
-        r"(?im)^\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\b"
+        r"(?im)^\\s*(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|vacuum|call)\\b"
     )
     assert not mutating_statement.search(uncommented)
