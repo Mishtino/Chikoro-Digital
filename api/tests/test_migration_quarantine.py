@@ -104,3 +104,10 @@ def test_financial_migration_reuses_only_exact_existing_constraints():
     assert "pa.student_id <> p.student_id" in sql
     assert "and pa.student_id is null" in sql
     assert "set student_id = p.student_id" in sql
+
+
+def test_finance_write_rehearsal_grants_and_checks_allocation_student_key():
+    policy = (ROOT / "scripts" / "staging_finance_write_policies.py").read_text(encoding="utf-8").lower()
+    assert "payment_allocations': (\"school_id,student_id,payment_id,invoice_id,amount\"" in policy
+    assert "p.student_id=payment_allocations.student_id" in policy
+    assert "i.student_id=payment_allocations.student_id" in policy
