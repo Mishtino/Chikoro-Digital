@@ -55,16 +55,19 @@ def run():
         migration = MIGRATION.read_text(encoding="utf-8")
         expected = (
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
-            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school",
-            "fk_payment_allocation_invoice_school", "uq_invoice_school_id_id",
-            "uq_payment_school_id_id",
+            "uq_payment_allocation_per_invoice", "uq_invoice_school_id_id",
+            "uq_payment_school_id_id", "uq_invoice_school_student_id",
+            "uq_payment_school_student_id",
+            "fk_payment_allocation_payment_school_student",
+            "fk_payment_allocation_invoice_school_student",
+            "fk_receipt_payment_school",
         )
 
         def financial_snapshot():
             # Compare every column, not just row counts: failed DDL must not
             # silently repair, delete or rewrite the conflicting evidence.
             return tuple(db.execute(f"SELECT * FROM public.{table} ORDER BY id").fetchall()
-                for table in ('invoices', 'payments', 'payment_allocations'))
+                for table in ('invoices', 'payments', 'payment_allocations', 'receipts'))
 
         def expect_preflight_failure(message):
             before = financial_snapshot()
@@ -105,29 +108,40 @@ def run():
         before = financial_snapshot()
         db.execute(migration)
         assert financial_snapshot() == before, "Successful migration rewrote financial data"
-        # The proposal deliberately fails closed on repeat application; verify
-        # that this preserves all existing constraints and financial records.
-        try:
-            db.execute(migration)
-        except psycopg.errors.RaiseException as exc:
-            assert "already exists; inspect it" in str(exc), str(exc)
-            db.rollback()
-        else:
-            raise AssertionError("Repeated proposal should require inspection")
-        assert financial_snapshot() == before
-        names = {row[0] for row in db.execute(
-            "SELECT conname FROM pg_constraint WHERE conname = ANY(%s)", (list(expected),)
-        )}
+
+        def constraint_snapshot():
+            return tuple(db.execute(
+                """SELECT conname, pg_get_constraintdef(oid)
+                   FROM pg_constraint
+                   WHERE conname = ANY(%s)
+                   ORDER BY conname""", (list(expected),)
+            ).fetchall())
+
+        first_constraint_snapshot = constraint_snapshot()
+        names = {row[0] for row in first_constraint_snapshot}
         assert names == set(expected), f"Missing constraints: {set(expected) - names}"
 
+        # Reapplying the proposal must be safe when every existing constraint
+        # has the exact expected definition. Verify both financial evidence and
+        # the actual PostgreSQL constraint definitions remain unchanged.
+        db.execute(migration)
+        assert financial_snapshot() == before, "Repeated migration changed financial evidence"
+        assert constraint_snapshot() == first_constraint_snapshot, (
+            "Repeated migration changed or replaced existing constraint definitions"
+        )
+
         # Seed a valid allocation, then verify the uniqueness backstop rejects a repeat.
-        db.execute("INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 5)")
+        db.execute("INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 1, 5)")
+        seeded_student_id = db.execute(
+            "SELECT student_id FROM payment_allocations WHERE id = 10"
+        ).fetchone()[0]
+        assert seeded_student_id == 1, "Valid allocation did not retain its learner key"
         rejected = (
-            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 5)"),
+            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 1, 5)"),
             ("duplicate payment reference", "uq_payment_reference_per_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (11, 1, 1, 5, 'PAY-1')"),
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
-            ("cross-school payment", "fk_payment_allocation_payment_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
-            ("cross-school invoice", "fk_payment_allocation_invoice_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (12, 2, 3, 1, 3, 5)"),
+            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 1, 3, 5)"),
         )
         for label, constraint, sql in rejected:
             try:
