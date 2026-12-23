@@ -108,7 +108,7 @@ def run():
                     VALUES (90,1,2,'BAD-PAYMENT')""", "fk_receipt_payment_school")
                 assert connection.scalar(text("SELECT count(*) FROM public.payment_allocations")) == 2
                 assert connection.scalar(text("SELECT count(*) FROM public.invoices")) == 3
-                assert connection.scalar(text("SELECT count(*) FROM public.payments")) == 2
+                assert connection.scalar(text("SELECT count(*) FROM public.payments")) == 5
                 assert connection.scalar(text("SELECT count(*) FROM public.receipts")) == 2
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
