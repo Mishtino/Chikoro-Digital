@@ -101,6 +101,26 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
+          FROM public.invoices i
+          LEFT JOIN public.students s
+            ON s.school_id = i.school_id AND s.id = i.student_id
+         WHERE s.id IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Cross-school or orphan invoice learner links exist; resolve before adding tenant foreign keys';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+          FROM public.payments p
+          LEFT JOIN public.students s
+            ON s.school_id = p.school_id AND s.id = p.student_id
+         WHERE s.id IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Cross-school or orphan payment learner links exist; resolve before adding tenant foreign keys';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
           FROM public.payment_allocations pa
           JOIN public.payments p ON p.id = pa.payment_id
           JOIN public.invoices i ON i.id = pa.invoice_id
@@ -193,6 +213,17 @@ SELECT pg_temp.ensure_finance_constraint(
     'FOREIGN KEY (school_id, student_id, invoice_id) REFERENCES invoices(school_id, student_id, id)',
     'ALTER TABLE public.payment_allocations ADD CONSTRAINT fk_payment_allocation_invoice_school_student FOREIGN KEY (school_id, student_id, invoice_id) REFERENCES public.invoices (school_id, student_id, id)'
 );
+SELECT pg_temp.ensure_finance_constraint(
+    'public.invoices', 'fk_invoice_student_school',
+    'FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)',
+    'ALTER TABLE public.invoices ADD CONSTRAINT fk_invoice_student_school FOREIGN KEY (school_id, student_id) REFERENCES public.students (school_id, id)'
+);
+SELECT pg_temp.ensure_finance_constraint(
+    'public.payments', 'fk_payment_student_school',
+    'FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)',
+    'ALTER TABLE public.payments ADD CONSTRAINT fk_payment_student_school FOREIGN KEY (school_id, student_id) REFERENCES public.students (school_id, id)'
+);
+
 SELECT pg_temp.ensure_finance_constraint(
     'public.receipts', 'fk_receipt_payment_school',
     'FOREIGN KEY (school_id, payment_id) REFERENCES payments(school_id, id)',
