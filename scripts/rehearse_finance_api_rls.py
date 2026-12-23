@@ -16,6 +16,20 @@ from local_db_guard import validate_database_url
 from staging_finance_read_policies import install_finance_read_policies
 
 
+def expect_fk_violation(connection, statement, expected_constraint=None):
+    """Assert one invalid tenant relationship is rejected inside a savepoint."""
+    try:
+        with connection.begin_nested():
+            connection.execute(text(statement))
+    except DBAPIError as exc:
+        assert getattr(exc.orig, "sqlstate", None) == "23503", str(exc)
+        if expected_constraint is not None:
+            actual = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+            assert actual == expected_constraint, (actual, expected_constraint)
+    else:
+        raise AssertionError("Invalid cross-tenant relationship unexpectedly inserted")
+
+
 def run():
     url = os.environ.get("DATABASE_URL", "")
     allowed, reason = validate_database_url(url)
@@ -64,15 +78,38 @@ def run():
                         {"id":UUID(int=uid),"local":uid,"role":profile_role,"school":school})
                 connection.execute(text("UPDATE public.invoices SET total=CASE id WHEN 1 THEN 100 WHEN 2 THEN 80 ELSE 200 END"))
                 connection.execute(text("UPDATE public.payment_allocations SET amount=30 WHERE id=10"))
-                connection.execute(text("INSERT INTO public.payment_allocations VALUES (20,2,2,3,20),(90,1,1,2,5)"))
-                connection.execute(text("""INSERT INTO public.invoices (id,school_id,student_id,invoice_number,total)
-                    VALUES (90,1,3,'BAD-STUDENT',999)"""))
-                connection.execute(text("""INSERT INTO public.payments (id,school_id,student_id,amount)
-                    VALUES (90,1,3,999)"""))
+                # Seed only valid allocations. The migration now requires the learner key.
+                connection.execute(text("""INSERT INTO public.payment_allocations
+                    (id,school_id,payment_id,invoice_id,amount,student_id)
+                    VALUES (20,2,2,3,20,3)"""))
+
+                # Invalid tenant relationships are negative tests, never persistent fixtures.
+                # Each savepoint isolates the expected PostgreSQL FK violation.
+                expect_fk_violation(connection, """INSERT INTO public.payment_allocations
+                    (id,school_id,payment_id,invoice_id,amount,student_id)
+                    VALUES (91,2,1,3,5,3)""",
+                    "fk_payment_allocation_payment_school_student")
+                expect_fk_violation(connection, """INSERT INTO public.payment_allocations
+                    (id,school_id,payment_id,invoice_id,amount,student_id)
+                    VALUES (92,1,1,2,5,1)""",
+                    "fk_payment_allocation_invoice_school_student")
+                expect_fk_violation(connection, """INSERT INTO public.invoices
+                    (id,school_id,student_id,invoice_number,total)
+                    VALUES (90,1,3,'BAD-STUDENT',999)""")
+                expect_fk_violation(connection, """INSERT INTO public.payments
+                    (id,school_id,student_id,amount)
+                    VALUES (90,1,3,999)""")
                 connection.execute(text("""INSERT INTO public.invoice_lines VALUES
                     (1,1,1,'School One',100),(2,2,3,'School Two',200),(90,1,3,'BAD-TENANT',999)"""))
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
-                    VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2'),(90,1,2,'BAD-PAYMENT')"""))
+                    VALUES (1,1,1,'RCP-1'),(2,2,2,'RCP-2')"""))
+                expect_fk_violation(connection, """INSERT INTO public.receipts
+                    (id,school_id,payment_id,receipt_number)
+                    VALUES (90,1,2,'BAD-PAYMENT')""", "fk_receipt_payment_school")
+                assert connection.scalar(text("SELECT count(*) FROM public.payment_allocations")) == 2
+                assert connection.scalar(text("SELECT count(*) FROM public.invoices")) == 3
+                assert connection.scalar(text("SELECT count(*) FROM public.payments")) == 5
+                assert connection.scalar(text("SELECT count(*) FROM public.receipts")) == 2
                 connection.execute(text(f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT"))
                 connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
                 connection.execute(text(f"GRANT SELECT (id,local_user_id,role,school_id,is_active) ON public.profiles TO {role}"))
