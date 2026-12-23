@@ -131,13 +131,17 @@ def run():
         )
 
         # Seed a valid allocation, then verify the uniqueness backstop rejects a repeat.
-        db.execute("INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 5)")
+        db.execute("INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 1, 5)")
+        seeded_student_id = db.execute(
+            "SELECT student_id FROM payment_allocations WHERE id = 10"
+        ).fetchone()[0]
+        assert seeded_student_id == 1, "Valid allocation did not retain its learner key"
         rejected = (
-            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 5)"),
+            ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 1, 5)"),
             ("duplicate payment reference", "uq_payment_reference_per_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (11, 1, 1, 5, 'PAY-1')"),
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
-            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
-            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (12, 2, 3, 1, 3, 5)"),
+            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, student_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 1, 3, 5)"),
         )
         for label, constraint, sql in rejected:
             try:
