@@ -114,6 +114,10 @@ def test_duplicate_paid_paynow_webhooks_create_one_payment_allocation_and_receip
     assert db_session.query(PaymentAllocation).filter(
         PaymentAllocation.payment_id == payment.id
     ).count() == 1
+    allocation = db_session.query(PaymentAllocation).filter(
+        PaymentAllocation.payment_id == payment.id
+    ).one()
+    assert allocation.student_id == student.id
     assert db_session.query(Receipt).filter(
         Receipt.payment_id == payment.id
     ).count() == 1
