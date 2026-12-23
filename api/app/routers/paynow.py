@@ -134,6 +134,7 @@ def _record_verified_payment(db: Session, attempt: PaynowAttempt) -> bool:
         if allocation > 0:
             db.add(PaymentAllocation(
                 school_id=payment.school_id,
+                student_id=payment.student_id,
                 payment_id=payment.id,
                 invoice_id=invoice.id,
                 amount=allocation,
