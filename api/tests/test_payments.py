@@ -59,6 +59,8 @@ def test_manual_payment_locks_balance_and_rejects_subsequent_overpayment(
     assert second.json()["detail"] == "Payment amount exceeds the selected invoices' outstanding balance"
     assert db_session.query(Payment).count() == 1
     assert db_session.query(PaymentAllocation).count() == 1
+    allocation = db_session.query(PaymentAllocation).one()
+    assert allocation.student_id == student.id
     assert db_session.query(Receipt).count() == 1
 
 
@@ -204,12 +206,12 @@ def test_payment_cannot_allocate_twice_to_same_invoice(db_session):
     db_session.commit()
 
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=payment.id,
+        school_id=school.id, student_id=payment.student_id, payment_id=payment.id,
         invoice_id=invoice.id, amount=5,
     ))
     db_session.commit()
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=payment.id,
+        school_id=school.id, student_id=payment.student_id, payment_id=payment.id,
         invoice_id=invoice.id, amount=5,
     ))
     with pytest.raises(IntegrityError):
@@ -454,7 +456,7 @@ def test_database_rejects_cross_school_payment_allocation(db_session):
     db_session.flush()
 
     db_session.add(PaymentAllocation(
-        school_id=school.id, payment_id=payment.id,
+        school_id=school.id, student_id=payment.student_id, payment_id=payment.id,
         invoice_id=invoice.id, amount=10,
     ))
     with pytest.raises(IntegrityError):

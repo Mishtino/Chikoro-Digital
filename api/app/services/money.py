@@ -86,7 +86,7 @@ def allocate_payment(db: Session, payment: Payment, invoice_ids: list[int] | Non
         if bal <= 0:
             continue
         alloc = min(bal, remaining)
-        db.add(PaymentAllocation(school_id=payment.school_id, payment_id=payment.id, invoice_id=inv.id, amount=alloc))
+        db.add(PaymentAllocation(school_id=payment.school_id, student_id=payment.student_id, payment_id=payment.id, invoice_id=inv.id, amount=alloc))
         remaining -= alloc
     db.flush()
 
