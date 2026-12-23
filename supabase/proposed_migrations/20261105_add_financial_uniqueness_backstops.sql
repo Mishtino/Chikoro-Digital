@@ -167,6 +167,14 @@ CREATE INDEX IF NOT EXISTS ix_payment_allocations_student_id
     ON public.payment_allocations (student_id);
 
 -- Unique keys required as composite-FK targets, plus financial uniqueness.
+-- students.id is globally unique, but PostgreSQL still needs the explicit
+-- school/id candidate key to support tenant-aware composite references.
+SELECT pg_temp.ensure_finance_constraint(
+    'public.students', 'uq_students_school_id_id',
+    'UNIQUE (school_id, id)',
+    'ALTER TABLE public.students ADD CONSTRAINT uq_students_school_id_id UNIQUE (school_id, id)'
+);
+
 SELECT pg_temp.ensure_finance_constraint(
     'public.invoices', 'uq_invoice_student_term_per_school',
     'UNIQUE (school_id, student_id, term_id)',
