@@ -31,6 +31,10 @@ class Invoice(Base):
         UniqueConstraint("school_id", "id", name="uq_invoice_school_id_id"),
         UniqueConstraint("school_id", "student_id", "term_id", name="uq_invoice_student_term_per_school"),
         UniqueConstraint("school_id", "student_id", "id", name="uq_invoice_school_student_id"),
+        ForeignKeyConstraint(
+            ["school_id", "student_id"], ["students.school_id", "students.id"],
+            name="fk_invoice_student_school",
+        ),
     )
 
 
@@ -64,6 +68,10 @@ class Payment(Base):
         UniqueConstraint("school_id", "reference", name="uq_payment_reference_per_school"),
         UniqueConstraint("school_id", "id", name="uq_payment_school_id_id"),
         UniqueConstraint("school_id", "student_id", "id", name="uq_payment_school_student_id"),
+        ForeignKeyConstraint(
+            ["school_id", "student_id"], ["students.school_id", "students.id"],
+            name="fk_payment_student_school",
+        ),
     )
 
 
