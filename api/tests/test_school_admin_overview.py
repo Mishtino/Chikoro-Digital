@@ -103,6 +103,7 @@ def test_school_admin_overview_aggregates_only_valid_school_payment_allocations(
     db_session.flush()
     db_session.add(PaymentAllocation(
         school_id=owner.school_id,
+        student_id=payment.student_id,
         payment_id=payment.id,
         invoice_id=invoice.id,
         amount=Decimal("60.00"),
