@@ -57,7 +57,7 @@ def run():
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
             "uq_payment_allocation_per_invoice", "uq_invoice_school_id_id",
             "uq_payment_school_id_id", "uq_invoice_school_student_id",
-            "uq_payment_school_student_id",
+            "uq_payment_school_student_id", "uq_students_school_id_id",
             "fk_payment_allocation_payment_school_student",
             "fk_payment_allocation_invoice_school_student",
             "fk_receipt_payment_school",
