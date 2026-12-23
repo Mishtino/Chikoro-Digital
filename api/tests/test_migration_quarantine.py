@@ -82,6 +82,8 @@ def test_financial_models_mirror_student_and_receipt_tenant_constraints():
     ).lower()
     assert 'uniqueconstraint("school_id", "student_id", "id", name="uq_invoice_school_student_id")' in model
     assert 'uniqueconstraint("school_id", "student_id", "id", name="uq_payment_school_student_id")' in model
+    student_model = (ROOT / "api" / "app" / "models" / "student.py").read_text(encoding="utf-8").lower()
+    assert 'uniqueconstraint("school_id", "id", name="uq_students_school_id_id")' in student_model
     assert '["school_id", "student_id", "payment_id"]' in model
     assert '["school_id", "student_id", "invoice_id"]' in model
     assert '["school_id", "payment_id"]' in model
