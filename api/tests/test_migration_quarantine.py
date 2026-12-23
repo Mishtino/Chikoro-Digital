@@ -83,3 +83,17 @@ def test_financial_models_mirror_student_and_receipt_tenant_constraints():
     assert '["school_id", "student_id", "invoice_id"]' in model
     assert '["school_id", "payment_id"]' in model
     assert 'name="fk_receipt_payment_school"' in model
+
+
+def test_financial_migration_reuses_only_exact_existing_constraints():
+    sql = (PROPOSED / "20261105_add_financial_uniqueness_backstops.sql").read_text(
+        encoding="utf-8"
+    ).lower()
+    assert "pg_temp.ensure_finance_constraint" in sql
+    assert "pg_get_constraintdef" in sql
+    assert "different definition" in sql
+    assert "was not created with the expected definition" in sql
+    assert "add column if not exists student_id integer" in sql
+    assert "pa.student_id <> p.student_id" in sql
+    assert "and pa.student_id is null" in sql
+    assert "set student_id = p.student_id" in sql
