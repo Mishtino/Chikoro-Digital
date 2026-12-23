@@ -55,16 +55,19 @@ def run():
         migration = MIGRATION.read_text(encoding="utf-8")
         expected = (
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
-            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school_student",
-            "fk_payment_allocation_invoice_school_student", "uq_invoice_school_id_id",
-            "uq_payment_school_id_id",
+            "uq_payment_allocation_per_invoice", "uq_invoice_school_id_id",
+            "uq_payment_school_id_id", "uq_invoice_school_student_id",
+            "uq_payment_school_student_id",
+            "fk_payment_allocation_payment_school_student",
+            "fk_payment_allocation_invoice_school_student",
+            "fk_receipt_payment_school",
         )
 
         def financial_snapshot():
             # Compare every column, not just row counts: failed DDL must not
             # silently repair, delete or rewrite the conflicting evidence.
             return tuple(db.execute(f"SELECT * FROM public.{table} ORDER BY id").fetchall()
-                for table in ('invoices', 'payments', 'payment_allocations'))
+                for table in ('invoices', 'payments', 'payment_allocations', 'receipts'))
 
         def expect_preflight_failure(message):
             before = financial_snapshot()
@@ -133,8 +136,8 @@ def run():
             ("duplicate payment allocation", "uq_payment_allocation_per_invoice", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (11, 1, 1, 1, 5)"),
             ("duplicate payment reference", "uq_payment_reference_per_school", "INSERT INTO payments (id, school_id, student_id, amount, reference) VALUES (11, 1, 1, 5, 'PAY-1')"),
             ("duplicate learner term invoice", "uq_invoice_student_term_per_school", "INSERT INTO invoices (id, school_id, student_id, term_id, invoice_number) VALUES (11, 1, 1, 1, 'INV-NEW')"),
-            ("cross-school payment", "fk_payment_allocation_payment_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
-            ("cross-school invoice", "fk_payment_allocation_invoice_school", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
+            ("cross-school payment", "fk_payment_allocation_payment_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (12, 2, 1, 3, 5)"),
+            ("cross-school invoice", "fk_payment_allocation_invoice_school_student", "INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (13, 1, 1, 3, 5)"),
         )
         for label, constraint, sql in rejected:
             try:
