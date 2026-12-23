@@ -95,10 +95,12 @@ def run():
                     "fk_payment_allocation_invoice_school_student")
                 expect_fk_violation(connection, """INSERT INTO public.invoices
                     (id,school_id,student_id,invoice_number,total)
-                    VALUES (90,1,3,'BAD-STUDENT',999)""")
+                    VALUES (90,1,3,'BAD-STUDENT',999)""",
+                    "fk_invoice_student_school")
                 expect_fk_violation(connection, """INSERT INTO public.payments
                     (id,school_id,student_id,amount)
-                    VALUES (90,1,3,999)""")
+                    VALUES (90,1,3,999)""",
+                    "fk_payment_student_school")
                 connection.execute(text("""INSERT INTO public.invoice_lines VALUES
                     (1,1,1,'School One',100),(2,2,3,'School Two',200),(90,1,3,'BAD-TENANT',999)"""))
                 connection.execute(text("""INSERT INTO public.receipts (id,school_id,payment_id,receipt_number)
