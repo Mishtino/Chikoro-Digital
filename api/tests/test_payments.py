@@ -59,6 +59,8 @@ def test_manual_payment_locks_balance_and_rejects_subsequent_overpayment(
     assert second.json()["detail"] == "Payment amount exceeds the selected invoices' outstanding balance"
     assert db_session.query(Payment).count() == 1
     assert db_session.query(PaymentAllocation).count() == 1
+    allocation = db_session.query(PaymentAllocation).one()
+    assert allocation.student_id == student.id
     assert db_session.query(Receipt).count() == 1
 
 
