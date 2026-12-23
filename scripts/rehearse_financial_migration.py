@@ -105,16 +105,10 @@ def run():
         before = financial_snapshot()
         db.execute(migration)
         assert financial_snapshot() == before, "Successful migration rewrote financial data"
-        # The proposal deliberately fails closed on repeat application; verify
-        # that this preserves all existing constraints and financial records.
-        try:
-            db.execute(migration)
-        except psycopg.errors.RaiseException as exc:
-            assert "already exists; inspect it" in str(exc), str(exc)
-            db.rollback()
-        else:
-            raise AssertionError("Repeated proposal should require inspection")
-        assert financial_snapshot() == before
+        # Reapplying the proposal must be safe when every existing constraint
+        # has the exact expected definition. This exercises the idempotent path.
+        db.execute(migration)
+        assert financial_snapshot() == before, "Repeated migration changed financial evidence"
         names = {row[0] for row in db.execute(
             "SELECT conname FROM pg_constraint WHERE conname = ANY(%s)", (list(expected),)
         )}
