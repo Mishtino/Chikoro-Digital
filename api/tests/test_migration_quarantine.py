@@ -72,6 +72,8 @@ def test_financial_migration_enforces_student_and_receipt_tenant_foreign_keys():
     assert "r.school_id <> p.school_id" in sql
     assert "foreign key (school_id, payment_id)" in sql
     assert "fk_receipt_payment_school" in sql
+    assert "fk_invoice_student_school" in sql
+    assert "fk_payment_student_school" in sql
 
 
 def test_financial_models_mirror_student_and_receipt_tenant_constraints():
@@ -84,6 +86,8 @@ def test_financial_models_mirror_student_and_receipt_tenant_constraints():
     assert '["school_id", "student_id", "invoice_id"]' in model
     assert '["school_id", "payment_id"]' in model
     assert 'name="fk_receipt_payment_school"' in model
+    assert 'name="fk_invoice_student_school"' in model
+    assert 'name="fk_payment_student_school"' in model
 
 
 def test_financial_migration_reuses_only_exact_existing_constraints():
