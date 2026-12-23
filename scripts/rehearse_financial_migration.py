@@ -55,8 +55,8 @@ def run():
         migration = MIGRATION.read_text(encoding="utf-8")
         expected = (
             "uq_invoice_student_term_per_school", "uq_payment_reference_per_school",
-            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school",
-            "fk_payment_allocation_invoice_school", "uq_invoice_school_id_id",
+            "uq_payment_allocation_per_invoice", "fk_payment_allocation_payment_school_student",
+            "fk_payment_allocation_invoice_school_student", "uq_invoice_school_id_id",
             "uq_payment_school_id_id",
         )
 
@@ -105,14 +105,27 @@ def run():
         before = financial_snapshot()
         db.execute(migration)
         assert financial_snapshot() == before, "Successful migration rewrote financial data"
+
+        def constraint_snapshot():
+            return tuple(db.execute(
+                """SELECT conname, pg_get_constraintdef(oid)
+                   FROM pg_constraint
+                   WHERE conname = ANY(%s)
+                   ORDER BY conname""", (list(expected),)
+            ).fetchall())
+
+        first_constraint_snapshot = constraint_snapshot()
+        names = {row[0] for row in first_constraint_snapshot}
+        assert names == set(expected), f"Missing constraints: {set(expected) - names}"
+
         # Reapplying the proposal must be safe when every existing constraint
-        # has the exact expected definition. This exercises the idempotent path.
+        # has the exact expected definition. Verify both financial evidence and
+        # the actual PostgreSQL constraint definitions remain unchanged.
         db.execute(migration)
         assert financial_snapshot() == before, "Repeated migration changed financial evidence"
-        names = {row[0] for row in db.execute(
-            "SELECT conname FROM pg_constraint WHERE conname = ANY(%s)", (list(expected),)
-        )}
-        assert names == set(expected), f"Missing constraints: {set(expected) - names}"
+        assert constraint_snapshot() == first_constraint_snapshot, (
+            "Repeated migration changed or replaced existing constraint definitions"
+        )
 
         # Seed a valid allocation, then verify the uniqueness backstop rejects a repeat.
         db.execute("INSERT INTO payment_allocations (id, school_id, payment_id, invoice_id, amount) VALUES (10, 1, 1, 1, 5)")
