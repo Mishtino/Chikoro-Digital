@@ -31,8 +31,8 @@ BEGIN
        AND c.conname = p_name;
 
     IF existing_definition IS NOT NULL THEN
-        IF regexp_replace(lower(existing_definition), '\\s+', ' ', 'g')
-           <> regexp_replace(lower(p_expected_definition), '\\s+', ' ', 'g') THEN
+        IF regexp_replace(lower(existing_definition), '\s+', ' ', 'g')
+           <> regexp_replace(lower(p_expected_definition), '\s+', ' ', 'g') THEN
             RAISE EXCEPTION 'Constraint %.% exists with a different definition: %',
                 p_table, p_name, existing_definition;
         END IF;
@@ -48,8 +48,8 @@ BEGIN
        AND c.conname = p_name;
 
     IF existing_definition IS NULL
-       OR regexp_replace(lower(existing_definition), '\\s+', ' ', 'g')
-          <> regexp_replace(lower(p_expected_definition), '\\s+', ' ', 'g') THEN
+       OR regexp_replace(lower(existing_definition), '\s+', ' ', 'g')
+          <> regexp_replace(lower(p_expected_definition), '\s+', ' ', 'g') THEN
         RAISE EXCEPTION 'Constraint %.% was not created with the expected definition',
             p_table, p_name;
     END IF;
