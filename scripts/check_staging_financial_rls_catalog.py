@@ -62,7 +62,6 @@ BROWSER_PRIVILEGE_QUERY = text("""
       CROSS JOIN pg_roles AS r
      WHERE n.nspname = 'public'
        AND c.relkind = 'r'
-       AND c.relname = ANY(CAST(:table_names AS text[]))
        AND r.rolname = ANY(CAST(:browser_roles AS text[]))
      ORDER BY c.relname, r.rolname
 """)
@@ -194,7 +193,7 @@ def main():
                 ).mappings().first()
                 browser_rows = connection.execute(
                     BROWSER_PRIVILEGE_QUERY,
-                    {**params, "browser_roles": list(BROWSER_ROLES)},
+                    {"browser_roles": list(BROWSER_ROLES)},
                 ).mappings().all()
                 policy_rows = connection.execute(POLICY_QUERY, params).mappings().all()
                 default_acl_rows = connection.execute(
