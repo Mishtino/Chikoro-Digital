@@ -201,7 +201,7 @@ def main():
                     DEFAULT_ACL_QUERY, {"browser_roles": list(BROWSER_ROLES)}
                 ).mappings().all()
             blockers = evaluate_catalog(
-                table_rows, role_row, browser_rows, policy_rows
+                table_rows, role_row, browser_rows, policy_rows, default_acl_rows
             )
         finally:
             engine.dispose()
