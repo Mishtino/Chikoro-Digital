@@ -1,8 +1,8 @@
 # Staging financial RLS catalog gate
 
-This command is a **read-only structural check** against the Chikoro Digital
-Supabase staging project. It does not apply migrations, create roles, add
-policies, grant privileges, or modify data.
+This command is a **read-only structural and effective-privilege check** against
+the Chikoro Digital Supabase staging project. It does not apply migrations,
+create roles, add policies, grant privileges, or modify data.
 
 ## Run
 
@@ -27,14 +27,19 @@ the production project reference or production connection string.
   each table.
 - At least one policy is present on each table.
 - The `chikoro_runtime` role exists and is neither SUPERUSER nor BYPASSRLS.
+- Effective SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER
+  privileges are absent for browser roles `anon` and `authenticated`.
+  PostgreSQL's `has_table_privilege` includes inherited and PUBLIC grants.
 
-Exit status is 0 only when these structural checks pass, 1 when catalog
-blockers are found, and 2 when configuration or connection preconditions fail.
+Exit status is 0 only when these structural and browser-privilege checks pass,
+1 when catalog blockers are found, and 2 when configuration or connection
+preconditions fail.
 
 ## Important limitation
 
 A policy count is not proof that a policy is correctly scoped. This gate does
-not verify policy expressions, effective grants, ownership/bypass behavior,
-transaction-local tenant context, or cross-school read/write denial. Those
-must continue to be tested by the PostgreSQL finance API/RLS and tenant-context
-rehearsals. A structural pass must never be used alone as release approval.
+not verify policy expressions, elevated role membership, ownership/bypass
+behavior, transaction-local tenant context, or cross-school read/write denial.
+Those must continue to be tested by the PostgreSQL finance API/RLS and
+tenant-context rehearsals. A structural pass must never be used alone as
+release approval.
