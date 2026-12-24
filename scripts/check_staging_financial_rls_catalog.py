@@ -69,14 +69,14 @@ BROWSER_PRIVILEGE_QUERY = text("""
 DEFAULT_ACL_QUERY = text("""
     SELECT DISTINCT
            COALESCE(n.nspname, '<all schemas>') AS schema_name,
-           CASE d.defaclobjtype WHEN 'S' THEN 'sequence' WHEN 'f' THEN 'function' END AS object_type,
+           CASE d.defaclobjtype WHEN 'r' THEN 'table' WHEN 'S' THEN 'sequence' WHEN 'f' THEN 'function' END AS object_type,
            CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE gr.rolname END AS grantee,
            a.privilege_type
       FROM pg_default_acl AS d
       LEFT JOIN pg_namespace AS n ON n.oid = d.defaclnamespace
       CROSS JOIN LATERAL aclexplode(d.defaclacl) AS a
       LEFT JOIN pg_roles AS gr ON gr.oid = a.grantee
-     WHERE d.defaclobjtype IN ('S', 'f')
+     WHERE d.defaclobjtype IN ('r', 'S', 'f')
        AND (d.defaclnamespace = 0 OR n.nspname = 'public')
        AND (a.grantee = 0 OR gr.rolname = ANY(CAST(:browser_roles AS text[])))
      ORDER BY schema_name, object_type, grantee, privilege_type
