@@ -57,3 +57,58 @@ def test_catalog_gate_rejects_superuser_runtime_role():
 def test_catalog_gate_rejects_missing_runtime_role():
     blockers = GATE.evaluate_catalog(healthy_rows(), None)
     assert "role chikoro_runtime: role is missing" in blockers
+
+
+def test_catalog_gate_rejects_effective_anon_select_privilege():
+    row = {
+        "table_name": "payments",
+        "role_name": "anon",
+        "can_select": True,
+        "can_insert": False,
+        "can_update": False,
+        "can_delete": False,
+        "can_truncate": False,
+        "can_references": False,
+        "can_trigger": False,
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
+    )
+    assert blockers == [
+        "public.payments: browser role anon has effective SELECT privilege"
+    ]
+
+
+def test_catalog_gate_rejects_inherited_authenticated_write_privilege():
+    row = {
+        "table_name": "payment_allocations",
+        "role_name": "authenticated",
+        "can_select": False,
+        "can_insert": True,
+        "can_update": True,
+        "can_delete": False,
+        "can_truncate": False,
+        "can_references": False,
+        "can_trigger": False,
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
+    )
+    assert blockers == [
+        "public.payment_allocations: browser role authenticated has effective INSERT privilege",
+        "public.payment_allocations: browser role authenticated has effective UPDATE privilege",
+    ]
+
+
+def test_catalog_gate_allows_no_effective_browser_table_privileges():
+    rows = []
+    for table in GATE.REQUIRED_TABLES:
+        for role in GATE.BROWSER_ROLES:
+            rows.append({
+                "table_name": table,
+                "role_name": role,
+                **{f"can_{privilege.lower()}": False for privilege in GATE.PRIVILEGES},
+            })
+    assert GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, rows
+    ) == []
