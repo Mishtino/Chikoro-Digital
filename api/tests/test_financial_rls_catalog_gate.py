@@ -1,0 +1,114 @@
+"""Unit tests for the read-only hosted staging financial RLS gate."""
+import importlib.util
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "check_staging_financial_rls_catalog",
+    ROOT / "scripts" / "check_staging_financial_rls_catalog.py",
+)
+GATE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(GATE)
+
+
+def healthy_rows():
+    return [
+        {
+            "table_name": name,
+            "rls_enabled": True,
+            "force_rls": True,
+            "policy_count": 2,
+        }
+        for name in GATE.REQUIRED_TABLES
+    ]
+
+
+def test_catalog_gate_accepts_complete_rls_structure_and_non_bypass_runtime_role():
+    role = {"bypass_rls": False, "superuser": False}
+    assert GATE.evaluate_catalog(healthy_rows(), role) == []
+
+
+def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
+    rows = healthy_rows()
+    rows[2]["policy_count"] = 0
+    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    assert "public.payments: no RLS policies are defined" in blockers
+
+
+def test_catalog_gate_requires_force_rls_on_every_financial_table():
+    rows = healthy_rows()
+    rows[0]["force_rls"] = False
+    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    assert "public.students: FORCE ROW LEVEL SECURITY is disabled" in blockers
+
+
+def test_catalog_gate_rejects_missing_table_and_bypass_role():
+    rows = [row for row in healthy_rows() if row["table_name"] != "receipts"]
+    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": True, "superuser": False})
+    assert "public.receipts: table is missing" in blockers
+    assert "role chikoro_runtime: BYPASSRLS is enabled" in blockers
+
+
+def test_catalog_gate_rejects_superuser_runtime_role():
+    blockers = GATE.evaluate_catalog(healthy_rows(), {"bypass_rls": False, "superuser": True})
+    assert "role chikoro_runtime: SUPERUSER is enabled" in blockers
+
+
+def test_catalog_gate_rejects_missing_runtime_role():
+    blockers = GATE.evaluate_catalog(healthy_rows(), None)
+    assert "role chikoro_runtime: role is missing" in blockers
+
+
+def test_catalog_gate_rejects_effective_anon_select_privilege():
+    row = {
+        "table_name": "payments",
+        "role_name": "anon",
+        "can_select": True,
+        "can_insert": False,
+        "can_update": False,
+        "can_delete": False,
+        "can_truncate": False,
+        "can_references": False,
+        "can_trigger": False,
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
+    )
+    assert blockers == [
+        "public.payments: browser role anon has effective SELECT privilege"
+    ]
+
+
+def test_catalog_gate_rejects_inherited_authenticated_write_privilege():
+    row = {
+        "table_name": "payment_allocations",
+        "role_name": "authenticated",
+        "can_select": False,
+        "can_insert": True,
+        "can_update": True,
+        "can_delete": False,
+        "can_truncate": False,
+        "can_references": False,
+        "can_trigger": False,
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
+    )
+    assert blockers == [
+        "public.payment_allocations: browser role authenticated has effective INSERT privilege",
+        "public.payment_allocations: browser role authenticated has effective UPDATE privilege",
+    ]
+
+
+def test_catalog_gate_allows_no_effective_browser_table_privileges():
+    rows = []
+    for table in GATE.REQUIRED_TABLES:
+        for role in GATE.BROWSER_ROLES:
+            rows.append({
+                "table_name": table,
+                "role_name": role,
+                **{f"can_{privilege.lower()}": False for privilege in GATE.PRIVILEGES},
+            })
+    assert GATE.evaluate_catalog(
+        healthy_rows(), {"bypass_rls": False, "superuser": False}, rows
+    ) == []
