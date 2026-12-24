@@ -202,3 +202,16 @@ def test_catalog_gate_rejects_global_default_table_write_for_authenticated():
     assert blockers == [
         "default privileges: <all schemas> table grants INSERT to authenticated"
     ]
+
+
+def test_catalog_gate_rejects_browser_privilege_on_non_financial_public_table():
+    row = {
+        "table_name": "audit_logs", "role_name": "authenticated",
+        "can_select": True, "can_insert": False, "can_update": False,
+        "can_delete": False, "can_truncate": False, "can_references": False,
+        "can_trigger": False,
+    }
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), [row])
+    assert blockers == [
+        "public.audit_logs: browser role authenticated has effective SELECT privilege"
+    ]
