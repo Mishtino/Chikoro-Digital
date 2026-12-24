@@ -2,7 +2,8 @@
 
 This reports catalog state only. It does not create roles, policies, grants,
 change table settings, or apply migrations. A green result is not proof that
-policy predicates are semantically correct; those still require isolation tests.
+policy predicates implement correct tenant isolation; those still require
+isolated PostgreSQL cross-tenant read/write rehearsals.
 """
 from __future__ import annotations
 
@@ -65,10 +66,34 @@ BROWSER_PRIVILEGE_QUERY = text("""
        AND r.rolname = ANY(CAST(:browser_roles AS text[]))
      ORDER BY c.relname, r.rolname
 """)
+POLICY_QUERY = text("""
+    SELECT tablename AS table_name,
+           policyname AS policy_name,
+           permissive,
+           cmd,
+           qual,
+           with_check
+      FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = ANY(CAST(:table_names AS text[]))
+     ORDER BY tablename, policyname
+""")
 
 
-def evaluate_catalog(table_rows, role_row, browser_privilege_rows=()):
-    """Return deterministic structural and browser-privilege blockers."""
+def _is_unconditional(predicate):
+    """Recognize only catalog-rendered unconditional TRUE predicates."""
+    if predicate is None:
+        return False
+    normalized = "".join(str(predicate).lower().split())
+    while normalized.startswith("(") and normalized.endswith(")"):
+        normalized = normalized[1:-1]
+    return normalized in {"true", "(true)"}
+
+
+def evaluate_catalog(
+    table_rows, role_row, browser_privilege_rows=(), policy_rows=()
+):
+    """Return deterministic structural, privilege and permissive-policy blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
     blockers = []
     for table in REQUIRED_TABLES:
@@ -98,6 +123,22 @@ def evaluate_catalog(table_rows, role_row, browser_privilege_rows=()):
                     f"public.{row['table_name']}: browser role {row['role_name']} "
                     f"has effective {privilege} privilege"
                 )
+
+    for row in policy_rows:
+        if str(row["permissive"]).upper() != "PERMISSIVE":
+            continue
+        command = str(row["cmd"]).upper()
+        predicates = []
+        if command in {"ALL", "SELECT", "UPDATE", "DELETE"}:
+            predicates.append(("USING", row["qual"]))
+        if command in {"ALL", "INSERT", "UPDATE"}:
+            predicates.append(("WITH CHECK", row["with_check"]))
+        for predicate_name, predicate in predicates:
+            if _is_unconditional(predicate):
+                blockers.append(
+                    f"public.{row['table_name']}: permissive policy "
+                    f"{row['policy_name']} has unconditional {predicate_name} (true)"
+                )
     return blockers
 
 
@@ -113,7 +154,6 @@ def _staging_engine():
         raise RuntimeError("Refusing database host that is not the approved staging project")
     if url.database not in ("postgres", "postgresql"):
         raise RuntimeError("Refusing unexpected staging database name")
-    # libpq starts every connection read-only; this tool issues SELECT only.
     return create_engine(
         url,
         connect_args={"options": "-c default_transaction_read_only=on"},
@@ -135,7 +175,10 @@ def main():
                     BROWSER_PRIVILEGE_QUERY,
                     {**params, "browser_roles": list(BROWSER_ROLES)},
                 ).mappings().all()
-            blockers = evaluate_catalog(table_rows, role_row, browser_rows)
+                policy_rows = connection.execute(POLICY_QUERY, params).mappings().all()
+            blockers = evaluate_catalog(
+                table_rows, role_row, browser_rows, policy_rows
+            )
         finally:
             engine.dispose()
     except Exception as exc:
@@ -150,9 +193,10 @@ def main():
         "browser_roles_checked": list(BROWSER_ROLES),
         "blockers": blockers,
         "scope_note": (
-            "Structural and effective browser-table privileges only; policy semantics, "
-            "role membership escalation, tenant context, and cross-tenant isolation "
-            "require separate rehearsal tests."
+            "Structural, effective browser-table privileges, and unconditional "
+            "permissive-policy checks only; policy tenant semantics, role membership "
+            "escalation, tenant context, and cross-tenant isolation require separate "
+            "rehearsal tests."
         ),
     }
     print(json.dumps(result, indent=2))
