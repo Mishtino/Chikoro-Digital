@@ -23,22 +23,25 @@ def healthy_rows():
     ]
 
 
+def healthy_role():
+    return {"bypass_rls": False, "superuser": False}
+
+
 def test_catalog_gate_accepts_complete_rls_structure_and_non_bypass_runtime_role():
-    role = {"bypass_rls": False, "superuser": False}
-    assert GATE.evaluate_catalog(healthy_rows(), role) == []
+    assert GATE.evaluate_catalog(healthy_rows(), healthy_role()) == []
 
 
 def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
     rows = healthy_rows()
     rows[2]["policy_count"] = 0
-    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    blockers = GATE.evaluate_catalog(rows, healthy_role())
     assert "public.payments: no RLS policies are defined" in blockers
 
 
 def test_catalog_gate_requires_force_rls_on_every_financial_table():
     rows = healthy_rows()
     rows[0]["force_rls"] = False
-    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    blockers = GATE.evaluate_catalog(rows, healthy_role())
     assert "public.students: FORCE ROW LEVEL SECURITY is disabled" in blockers
 
 
@@ -61,19 +64,12 @@ def test_catalog_gate_rejects_missing_runtime_role():
 
 def test_catalog_gate_rejects_effective_anon_select_privilege():
     row = {
-        "table_name": "payments",
-        "role_name": "anon",
-        "can_select": True,
-        "can_insert": False,
-        "can_update": False,
-        "can_delete": False,
-        "can_truncate": False,
-        "can_references": False,
+        "table_name": "payments", "role_name": "anon",
+        "can_select": True, "can_insert": False, "can_update": False,
+        "can_delete": False, "can_truncate": False, "can_references": False,
         "can_trigger": False,
     }
-    blockers = GATE.evaluate_catalog(
-        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
-    )
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), [row])
     assert blockers == [
         "public.payments: browser role anon has effective SELECT privilege"
     ]
@@ -81,19 +77,12 @@ def test_catalog_gate_rejects_effective_anon_select_privilege():
 
 def test_catalog_gate_rejects_inherited_authenticated_write_privilege():
     row = {
-        "table_name": "payment_allocations",
-        "role_name": "authenticated",
-        "can_select": False,
-        "can_insert": True,
-        "can_update": True,
-        "can_delete": False,
-        "can_truncate": False,
-        "can_references": False,
+        "table_name": "payment_allocations", "role_name": "authenticated",
+        "can_select": False, "can_insert": True, "can_update": True,
+        "can_delete": False, "can_truncate": False, "can_references": False,
         "can_trigger": False,
     }
-    blockers = GATE.evaluate_catalog(
-        healthy_rows(), {"bypass_rls": False, "superuser": False}, [row]
-    )
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), [row])
     assert blockers == [
         "public.payment_allocations: browser role authenticated has effective INSERT privilege",
         "public.payment_allocations: browser role authenticated has effective UPDATE privilege",
@@ -101,14 +90,63 @@ def test_catalog_gate_rejects_inherited_authenticated_write_privilege():
 
 
 def test_catalog_gate_allows_no_effective_browser_table_privileges():
-    rows = []
-    for table in GATE.REQUIRED_TABLES:
-        for role in GATE.BROWSER_ROLES:
-            rows.append({
-                "table_name": table,
-                "role_name": role,
-                **{f"can_{privilege.lower()}": False for privilege in GATE.PRIVILEGES},
-            })
+    rows = [
+        {
+            "table_name": table, "role_name": role,
+            **{f"can_{privilege.lower()}": False for privilege in GATE.PRIVILEGES},
+        }
+        for table in GATE.REQUIRED_TABLES
+        for role in GATE.BROWSER_ROLES
+    ]
+    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
+
+
+def test_catalog_gate_rejects_unconditional_permissive_select_policy():
+    policy = {
+        "table_name": "payments", "policy_name": "allow_all_payments",
+        "permissive": "PERMISSIVE", "cmd": "SELECT",
+        "qual": "true", "with_check": None,
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), policy_rows=[policy]
+    )
+    assert blockers == [
+        "public.payments: permissive policy allow_all_payments has unconditional USING (true)"
+    ]
+
+
+def test_catalog_gate_rejects_unconditional_permissive_insert_check():
+    policy = {
+        "table_name": "payment_allocations", "policy_name": "insert_any",
+        "permissive": "PERMISSIVE", "cmd": "INSERT",
+        "qual": None, "with_check": "( true )",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), policy_rows=[policy]
+    )
+    assert blockers == [
+        "public.payment_allocations: permissive policy insert_any has unconditional WITH CHECK (true)"
+    ]
+
+
+def test_catalog_gate_does_not_flag_unconditional_restrictive_policy():
+    policy = {
+        "table_name": "payments", "policy_name": "restrictive_true",
+        "permissive": "RESTRICTIVE", "cmd": "SELECT",
+        "qual": "true", "with_check": None,
+    }
     assert GATE.evaluate_catalog(
-        healthy_rows(), {"bypass_rls": False, "superuser": False}, rows
+        healthy_rows(), healthy_role(), policy_rows=[policy]
+    ) == []
+
+
+def test_catalog_gate_keeps_scoped_permissive_policy_for_semantic_rehearsal():
+    policy = {
+        "table_name": "payments", "policy_name": "school_scope",
+        "permissive": "PERMISSIVE", "cmd": "SELECT",
+        "qual": "(school_id = current_setting('app.school_id')::uuid)",
+        "with_check": None,
+    }
+    assert GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), policy_rows=[policy]
     ) == []
