@@ -176,3 +176,29 @@ def test_catalog_gate_rejects_browser_default_function_execute():
     assert blockers == [
         "default privileges: public function grants EXECUTE to authenticated"
     ]
+
+
+def test_catalog_gate_rejects_public_default_table_select_for_anon():
+    row = {
+        "schema_name": "public", "object_type": "table",
+        "grantee": "anon", "privilege_type": "SELECT",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=[row]
+    )
+    assert blockers == [
+        "default privileges: public table grants SELECT to anon"
+    ]
+
+
+def test_catalog_gate_rejects_global_default_table_write_for_authenticated():
+    row = {
+        "schema_name": "<all schemas>", "object_type": "table",
+        "grantee": "authenticated", "privilege_type": "INSERT",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=[row]
+    )
+    assert blockers == [
+        "default privileges: <all schemas> table grants INSERT to authenticated"
+    ]
