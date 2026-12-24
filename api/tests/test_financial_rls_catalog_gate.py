@@ -150,3 +150,29 @@ def test_catalog_gate_keeps_scoped_permissive_policy_for_semantic_rehearsal():
     assert GATE.evaluate_catalog(
         healthy_rows(), healthy_role(), policy_rows=[policy]
     ) == []
+
+
+def test_catalog_gate_rejects_public_default_sequence_privileges():
+    row = {
+        "schema_name": "public", "object_type": "sequence",
+        "grantee": "PUBLIC", "privilege_type": "USAGE",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=[row]
+    )
+    assert blockers == [
+        "default privileges: public sequence grants USAGE to PUBLIC"
+    ]
+
+
+def test_catalog_gate_rejects_browser_default_function_execute():
+    row = {
+        "schema_name": "public", "object_type": "function",
+        "grantee": "authenticated", "privilege_type": "EXECUTE",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=[row]
+    )
+    assert blockers == [
+        "default privileges: public function grants EXECUTE to authenticated"
+    ]

@@ -66,6 +66,21 @@ BROWSER_PRIVILEGE_QUERY = text("""
        AND r.rolname = ANY(CAST(:browser_roles AS text[]))
      ORDER BY c.relname, r.rolname
 """)
+DEFAULT_ACL_QUERY = text("""
+    SELECT DISTINCT
+           COALESCE(n.nspname, '<all schemas>') AS schema_name,
+           CASE d.defaclobjtype WHEN 'S' THEN 'sequence' WHEN 'f' THEN 'function' END AS object_type,
+           CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE gr.rolname END AS grantee,
+           a.privilege_type
+      FROM pg_default_acl AS d
+      LEFT JOIN pg_namespace AS n ON n.oid = d.defaclnamespace
+      CROSS JOIN LATERAL aclexplode(d.defaclacl) AS a
+      LEFT JOIN pg_roles AS gr ON gr.oid = a.grantee
+     WHERE d.defaclobjtype IN ('S', 'f')
+       AND (d.defaclnamespace = 0 OR n.nspname = 'public')
+       AND (a.grantee = 0 OR gr.rolname = ANY(CAST(:browser_roles AS text[])))
+     ORDER BY schema_name, object_type, grantee, privilege_type
+""")
 POLICY_QUERY = text("""
     SELECT tablename AS table_name,
            policyname AS policy_name,
@@ -91,7 +106,7 @@ def _is_unconditional(predicate):
 
 
 def evaluate_catalog(
-    table_rows, role_row, browser_privilege_rows=(), policy_rows=()
+    table_rows, role_row, browser_privilege_rows=(), policy_rows=(), default_acl_rows=()
 ):
     """Return deterministic structural, privilege and permissive-policy blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
@@ -123,6 +138,12 @@ def evaluate_catalog(
                     f"public.{row['table_name']}: browser role {row['role_name']} "
                     f"has effective {privilege} privilege"
                 )
+
+    for row in default_acl_rows:
+        blockers.append(
+            f"default privileges: {row['schema_name']} {row['object_type']} "
+            f"grants {row['privilege_type']} to {row['grantee']}"
+        )
 
     for row in policy_rows:
         if str(row["permissive"]).upper() != "PERMISSIVE":
@@ -176,8 +197,11 @@ def main():
                     {**params, "browser_roles": list(BROWSER_ROLES)},
                 ).mappings().all()
                 policy_rows = connection.execute(POLICY_QUERY, params).mappings().all()
+                default_acl_rows = connection.execute(
+                    DEFAULT_ACL_QUERY, {"browser_roles": list(BROWSER_ROLES)}
+                ).mappings().all()
             blockers = evaluate_catalog(
-                table_rows, role_row, browser_rows, policy_rows
+                table_rows, role_row, browser_rows, policy_rows, default_acl_rows
             )
         finally:
             engine.dispose()
@@ -193,7 +217,7 @@ def main():
         "browser_roles_checked": list(BROWSER_ROLES),
         "blockers": blockers,
         "scope_note": (
-            "Structural, effective browser-table privileges, and unconditional "
+            "Structural, effective browser-table privileges, default ACL, and unconditional "
             "permissive-policy checks only; policy tenant semantics, role membership "
             "escalation, tenant context, and cross-tenant isolation require separate "
             "rehearsal tests."
