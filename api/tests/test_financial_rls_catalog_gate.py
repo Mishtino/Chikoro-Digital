@@ -256,3 +256,17 @@ def test_catalog_gate_reports_complete_default_acl_matrix():
         "default privileges: <all schemas> table grants INSERT to authenticated",
         "default privileges: public table grants SELECT to anon",
     ]
+
+
+
+def test_catalog_gate_rejects_public_default_table_select():
+    row = {
+        "schema_name": "public", "object_type": "table",
+        "grantee": "PUBLIC", "privilege_type": "SELECT",
+    }
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=[row]
+    )
+    assert blockers == [
+        "default privileges: public table grants SELECT to PUBLIC"
+    ]
