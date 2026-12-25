@@ -215,3 +215,44 @@ def test_catalog_gate_rejects_browser_privilege_on_non_financial_public_table():
     assert blockers == [
         "public.audit_logs: browser role authenticated has effective SELECT privilege"
     ]
+
+
+
+def test_catalog_gate_reports_complete_default_acl_matrix():
+    rows = [
+        {
+            "schema_name": "<all schemas>", "object_type": "sequence",
+            "grantee": "anon", "privilege_type": "USAGE",
+        },
+        {
+            "schema_name": "public", "object_type": "sequence",
+            "grantee": "authenticated", "privilege_type": "UPDATE",
+        },
+        {
+            "schema_name": "<all schemas>", "object_type": "function",
+            "grantee": "PUBLIC", "privilege_type": "EXECUTE",
+        },
+        {
+            "schema_name": "public", "object_type": "function",
+            "grantee": "anon", "privilege_type": "EXECUTE",
+        },
+        {
+            "schema_name": "<all schemas>", "object_type": "table",
+            "grantee": "authenticated", "privilege_type": "INSERT",
+        },
+        {
+            "schema_name": "public", "object_type": "table",
+            "grantee": "anon", "privilege_type": "SELECT",
+        },
+    ]
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), default_acl_rows=rows
+    )
+    assert blockers == [
+        "default privileges: <all schemas> sequence grants USAGE to anon",
+        "default privileges: public sequence grants UPDATE to authenticated",
+        "default privileges: <all schemas> function grants EXECUTE to PUBLIC",
+        "default privileges: public function grants EXECUTE to anon",
+        "default privileges: <all schemas> table grants INSERT to authenticated",
+        "default privileges: public table grants SELECT to anon",
+    ]
