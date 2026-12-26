@@ -56,6 +56,39 @@ ROLE_QUERY = text("""
       FROM pg_roles
      WHERE rolname = :role_name
 """)
+ROLE_MEMBERSHIP_QUERY = text("""
+    WITH RECURSIVE role_closure(role_oid, path) AS (
+        SELECT r.oid, ARRAY[r.oid]
+          FROM pg_roles AS r
+         WHERE r.rolname = :role_name
+        UNION ALL
+        SELECT membership.roleid, closure.path || membership.roleid
+          FROM role_closure AS closure
+          JOIN pg_auth_members AS membership
+            ON membership.member = closure.role_oid
+         WHERE NOT membership.roleid = ANY(closure.path)
+    )
+    SELECT DISTINCT granted.rolname AS role_name,
+           granted.rolsuper AS superuser,
+           granted.rolbypassrls AS bypass_rls
+      FROM role_closure AS closure
+      JOIN pg_roles AS granted ON granted.oid = closure.role_oid
+     WHERE granted.rolname <> :role_name
+       AND (
+           granted.rolsuper
+           OR granted.rolbypassrls
+           OR granted.rolname = ANY(CAST(:elevated_role_names AS text[]))
+       )
+     ORDER BY granted.rolname
+""")
+ELEVATED_ROLE_NAMES = (
+    "service_role", "supabase_admin", "postgres",
+    "pg_read_all_data", "pg_write_all_data",
+    "pg_read_server_files", "pg_write_server_files",
+    "pg_execute_server_program", "pg_read_all_settings",
+    "pg_read_all_stats", "pg_monitor", "pg_signal_backend",
+    "pg_database_owner",
+)
 CONSTRAINT_QUERY = text("""
     SELECT con.conname,
            con.convalidated,
@@ -78,7 +111,7 @@ def _normalized_definition(definition):
     return " ".join(str(definition).lower().replace("public.", "").split())
 
 
-def evaluate_catalog(table_rows, role_row, constraint_rows):
+def evaluate_catalog(table_rows, role_row, constraint_rows, elevated_membership_rows=()):
     """Return deterministic structural and same-school FK blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
     blockers = []
@@ -100,6 +133,11 @@ def evaluate_catalog(table_rows, role_row, constraint_rows):
             blockers.append(f"role {RUNTIME_ROLE}: BYPASSRLS is enabled")
         if role_row["superuser"]:
             blockers.append(f"role {RUNTIME_ROLE}: SUPERUSER is enabled")
+
+    for membership in elevated_membership_rows:
+        blockers.append(
+            f"role {RUNTIME_ROLE}: member of elevated role {membership['role_name']}"
+        )
 
     constraints_by_name = {}
     for row in constraint_rows:
@@ -190,7 +228,16 @@ def main():
                     CONSTRAINT_QUERY,
                     {"constraint_names": list(REQUIRED_COMPOSITE_FKS)},
                 ).mappings().all()
-            blockers = evaluate_catalog(table_rows, role_row, constraint_rows)
+                elevated_membership_rows = connection.execute(
+                    ROLE_MEMBERSHIP_QUERY,
+                    {
+                        "role_name": RUNTIME_ROLE,
+                        "elevated_role_names": list(ELEVATED_ROLE_NAMES),
+                    },
+                ).mappings().all()
+            blockers = evaluate_catalog(
+                table_rows, role_row, constraint_rows, elevated_membership_rows
+            )
         finally:
             engine.dispose()
     except Exception as exc:
