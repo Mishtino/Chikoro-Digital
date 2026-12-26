@@ -159,3 +159,38 @@ def test_catalog_gate_rejects_ambiguous_same_name_on_expected_owner():
         "public constraint fk_invoice_student_school: multiple constraints found "
         "on public.invoices"
     ) in blockers
+
+
+def test_catalog_gate_rejects_direct_membership_in_supabase_service_role():
+    membership = [{"role_name": "service_role", "superuser": False, "bypass_rls": True}]
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints(), membership
+    )
+    assert blockers == [
+        "role chikoro_runtime: member of elevated role service_role"
+    ]
+
+
+def test_catalog_gate_rejects_transitive_membership_in_superuser_role():
+    membership = [{"role_name": "postgres", "superuser": True, "bypass_rls": True}]
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints(), membership
+    )
+    assert blockers == [
+        "role chikoro_runtime: member of elevated role postgres"
+    ]
+
+
+def test_catalog_gate_accepts_runtime_role_without_elevated_memberships():
+    assert GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints(), []
+    ) == []
+
+
+def test_role_membership_query_walks_transitive_memberships():
+    sql = str(GATE.ROLE_MEMBERSHIP_QUERY).lower()
+    assert "with recursive role_closure" in sql
+    assert "join pg_auth_members" in sql
+    assert "not membership.roleid = any(closure.path)" in sql
+    assert "granted.rolsuper" in sql
+    assert "granted.rolbypassrls" in sql
