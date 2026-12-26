@@ -23,37 +23,82 @@ def healthy_rows():
     ]
 
 
-def test_catalog_gate_accepts_complete_rls_structure_and_non_bypass_runtime_role():
-    role = {"bypass_rls": False, "superuser": False}
-    assert GATE.evaluate_catalog(healthy_rows(), role) == []
+def healthy_constraints():
+    return [
+        {
+            "conname": name,
+            "convalidated": True,
+            "definition": definition,
+        }
+        for name, definition in GATE.REQUIRED_COMPOSITE_FKS.items()
+    ]
+
+
+def healthy_role():
+    return {"bypass_rls": False, "superuser": False}
+
+
+def test_catalog_gate_accepts_rls_runtime_role_and_validated_same_school_keys():
+    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), healthy_constraints()) == []
 
 
 def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
     rows = healthy_rows()
     rows[2]["policy_count"] = 0
-    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.payments: no RLS policies are defined" in blockers
 
 
 def test_catalog_gate_requires_force_rls_on_every_financial_table():
     rows = healthy_rows()
     rows[0]["force_rls"] = False
-    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.students: FORCE ROW LEVEL SECURITY is disabled" in blockers
 
 
 def test_catalog_gate_rejects_missing_table_and_bypass_role():
     rows = [row for row in healthy_rows() if row["table_name"] != "receipts"]
-    blockers = GATE.evaluate_catalog(rows, {"bypass_rls": True, "superuser": False})
+    role = {"bypass_rls": True, "superuser": False}
+    blockers = GATE.evaluate_catalog(rows, role, healthy_constraints())
     assert "public.receipts: table is missing" in blockers
     assert "role chikoro_runtime: BYPASSRLS is enabled" in blockers
 
 
 def test_catalog_gate_rejects_superuser_runtime_role():
-    blockers = GATE.evaluate_catalog(healthy_rows(), {"bypass_rls": False, "superuser": True})
+    role = {"bypass_rls": False, "superuser": True}
+    blockers = GATE.evaluate_catalog(healthy_rows(), role, healthy_constraints())
     assert "role chikoro_runtime: SUPERUSER is enabled" in blockers
 
 
 def test_catalog_gate_rejects_missing_runtime_role():
-    blockers = GATE.evaluate_catalog(healthy_rows(), None)
+    blockers = GATE.evaluate_catalog(healthy_rows(), None, healthy_constraints())
     assert "role chikoro_runtime: role is missing" in blockers
+
+
+def test_catalog_gate_rejects_missing_invoice_composite_foreign_key():
+    rows = [row for row in healthy_constraints() if row["conname"] != "fk_invoice_student_school"]
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert "public constraint fk_invoice_student_school: missing" in blockers
+
+
+def test_catalog_gate_rejects_unvalidated_payment_composite_foreign_key():
+    rows = healthy_constraints()
+    rows[1]["convalidated"] = False
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert "public constraint fk_payment_student_school: constraint is not validated" in blockers
+
+
+def test_catalog_gate_accepts_schema_qualified_referenced_table_name():
+    rows = healthy_constraints()
+    rows[0]["definition"] = "FOREIGN KEY (school_id, student_id) REFERENCES public.students(school_id, id)"
+    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
+
+
+def test_catalog_gate_rejects_foreign_key_with_wrong_tenant_columns():
+    rows = healthy_constraints()
+    rows[0]["definition"] = "FOREIGN KEY (student_id) REFERENCES students(id)"
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert any(
+        item.startswith("public constraint fk_invoice_student_school: definition is not")
+        for item in blockers
+    )

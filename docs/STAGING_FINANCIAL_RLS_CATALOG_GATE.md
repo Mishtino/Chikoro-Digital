@@ -27,9 +27,11 @@ the production project reference or production connection string.
   each table.
 - At least one policy is present on each table.
 - The `chikoro_runtime` role exists and is neither SUPERUSER nor BYPASSRLS.
+- The validated invoice-to-student and payment-to-student foreign keys use
+  both `school_id` and `student_id`, referencing `students(school_id, id)`.
 
-Exit status is 0 only when these structural checks pass, 1 when catalog
-blockers are found, and 2 when configuration or connection preconditions fail.
+Exit status is 0 only when all structural checks pass, 1 when catalog blockers
+are found, and 2 when configuration or connection preconditions fail.
 
 ## Important limitation
 
