@@ -29,6 +29,9 @@ the production project reference or production connection string.
 - The `chikoro_runtime` role exists and is neither SUPERUSER nor BYPASSRLS.
 - The validated invoice-to-student and payment-to-student foreign keys use
   both `school_id` and `student_id`, referencing `students(school_id, id)`.
+- Each named composite foreign key is attached to its exact expected owning
+  table (`public.invoices` or `public.payments`) and references
+  `public.students`. Constraint names and definitions alone are insufficient.
 
 Exit status is 0 only when all structural checks pass, 1 when catalog blockers
 are found, and 2 when configuration or connection preconditions fail.

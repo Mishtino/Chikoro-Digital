@@ -24,8 +24,16 @@ REQUIRED_TABLES = (
     "receipts",
 )
 REQUIRED_COMPOSITE_FKS = {
-    "fk_invoice_student_school": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
-    "fk_payment_student_school": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+    "fk_invoice_student_school": {
+        "owning_table": "public.invoices",
+        "referenced_table": "public.students",
+        "definition": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+    },
+    "fk_payment_student_school": {
+        "owning_table": "public.payments",
+        "referenced_table": "public.students",
+        "definition": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+    },
 }
 
 TABLE_QUERY = text("""
@@ -49,13 +57,20 @@ ROLE_QUERY = text("""
      WHERE rolname = :role_name
 """)
 CONSTRAINT_QUERY = text("""
-    SELECT conname, convalidated,
-           pg_get_constraintdef(oid) AS definition
-      FROM pg_constraint
-     WHERE connamespace = 'public'::regnamespace
-       AND conname = ANY(CAST(:constraint_names AS text[]))
-       AND contype = 'f'
-     ORDER BY conname
+    SELECT con.conname,
+           con.convalidated,
+           owning_ns.nspname || '.' || owning.relname AS owning_table,
+           referenced_ns.nspname || '.' || referenced.relname AS referenced_table,
+           pg_get_constraintdef(con.oid) AS definition
+      FROM pg_constraint AS con
+      JOIN pg_class AS owning ON owning.oid = con.conrelid
+      JOIN pg_namespace AS owning_ns ON owning_ns.oid = owning.relnamespace
+      JOIN pg_class AS referenced ON referenced.oid = con.confrelid
+      JOIN pg_namespace AS referenced_ns ON referenced_ns.oid = referenced.relnamespace
+     WHERE con.connamespace = 'public'::regnamespace
+       AND con.conname = ANY(CAST(:constraint_names AS text[]))
+       AND con.contype = 'f'
+     ORDER BY con.conname
 """)
 
 
@@ -87,17 +102,29 @@ def evaluate_catalog(table_rows, role_row, constraint_rows):
             blockers.append(f"role {RUNTIME_ROLE}: SUPERUSER is enabled")
 
     constraints_by_name = {row["conname"]: row for row in constraint_rows}
-    for name, expected_definition in REQUIRED_COMPOSITE_FKS.items():
+    for name, expected in REQUIRED_COMPOSITE_FKS.items():
         row = constraints_by_name.get(name)
         if row is None:
             blockers.append(f"public constraint {name}: missing")
             continue
         if not row["convalidated"]:
             blockers.append(f"public constraint {name}: constraint is not validated")
+        if row["owning_table"] != expected["owning_table"]:
+            blockers.append(
+                f"public constraint {name}: attached to {row['owning_table']}, "
+                f"expected {expected['owning_table']}"
+            )
+        if row["referenced_table"] != expected["referenced_table"]:
+            blockers.append(
+                f"public constraint {name}: references {row['referenced_table']}, "
+                f"expected {expected['referenced_table']}"
+            )
         actual = _normalized_definition(row["definition"])
-        expected = _normalized_definition(expected_definition)
-        if expected not in actual:
-            blockers.append(f"public constraint {name}: definition is not the required same-school foreign key")
+        definition = _normalized_definition(expected["definition"])
+        if definition not in actual:
+            blockers.append(
+                f"public constraint {name}: definition is not the required same-school foreign key"
+            )
     return blockers
 
 
