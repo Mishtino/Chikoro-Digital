@@ -28,9 +28,11 @@ def healthy_constraints():
         {
             "conname": name,
             "convalidated": True,
-            "definition": definition,
+            "owning_table": expected["owning_table"],
+            "referenced_table": expected["referenced_table"],
+            "definition": expected["definition"],
         }
-        for name, definition in GATE.REQUIRED_COMPOSITE_FKS.items()
+        for name, expected in GATE.REQUIRED_COMPOSITE_FKS.items()
     ]
 
 
@@ -90,7 +92,10 @@ def test_catalog_gate_rejects_unvalidated_payment_composite_foreign_key():
 
 def test_catalog_gate_accepts_schema_qualified_referenced_table_name():
     rows = healthy_constraints()
-    rows[0]["definition"] = "FOREIGN KEY (school_id, student_id) REFERENCES public.students(school_id, id)"
+    rows[0]["definition"] = (
+        "FOREIGN KEY (school_id, student_id) "
+        "REFERENCES public.students(school_id, id)"
+    )
     assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
 
 
@@ -100,5 +105,35 @@ def test_catalog_gate_rejects_foreign_key_with_wrong_tenant_columns():
     blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert any(
         item.startswith("public constraint fk_invoice_student_school: definition is not")
+        for item in blockers
+    )
+
+
+def test_catalog_gate_rejects_correctly_named_fk_attached_to_wrong_table():
+    rows = healthy_constraints()
+    rows[0]["owning_table"] = "public.payment_allocations"
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert (
+        "public constraint fk_invoice_student_school: attached to "
+        "public.payment_allocations, expected public.invoices"
+    ) in blockers
+
+
+def test_catalog_gate_rejects_fk_referencing_wrong_table():
+    rows = healthy_constraints()
+    rows[1]["referenced_table"] = "public.organizations"
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert (
+        "public constraint fk_payment_student_school: references "
+        "public.organizations, expected public.students"
+    ) in blockers
+
+
+def test_catalog_gate_rejects_fk_attached_outside_public_schema():
+    rows = healthy_constraints()
+    rows[0]["owning_table"] = "archive.invoices"
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert any(
+        "attached to archive.invoices, expected public.invoices" in item
         for item in blockers
     )
