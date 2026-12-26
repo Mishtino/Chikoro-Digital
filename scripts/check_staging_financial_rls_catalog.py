@@ -23,6 +23,10 @@ REQUIRED_TABLES = (
     "payment_allocations",
     "receipts",
 )
+REQUIRED_COMPOSITE_FKS = {
+    "fk_invoice_student_school": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+    "fk_payment_student_school": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+}
 
 TABLE_QUERY = text("""
     SELECT c.relname AS table_name,
@@ -44,10 +48,23 @@ ROLE_QUERY = text("""
       FROM pg_roles
      WHERE rolname = :role_name
 """)
+CONSTRAINT_QUERY = text("""
+    SELECT conname, convalidated,
+           pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint
+     WHERE connamespace = 'public'::regnamespace
+       AND conname = ANY(CAST(:constraint_names AS text[]))
+       AND contype = 'f'
+     ORDER BY conname
+""")
 
 
-def evaluate_catalog(table_rows, role_row):
-    """Return a deterministic list of structural blockers from catalog rows."""
+def _normalized_definition(definition):
+    return " ".join(str(definition).lower().split())
+
+
+def evaluate_catalog(table_rows, role_row, constraint_rows):
+    """Return deterministic structural and same-school FK blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
     blockers = []
     for table in REQUIRED_TABLES:
@@ -68,6 +85,19 @@ def evaluate_catalog(table_rows, role_row):
             blockers.append(f"role {RUNTIME_ROLE}: BYPASSRLS is enabled")
         if role_row["superuser"]:
             blockers.append(f"role {RUNTIME_ROLE}: SUPERUSER is enabled")
+
+    constraints_by_name = {row["conname"]: row for row in constraint_rows}
+    for name, expected_definition in REQUIRED_COMPOSITE_FKS.items():
+        row = constraints_by_name.get(name)
+        if row is None:
+            blockers.append(f"public constraint {name}: missing")
+            continue
+        if not row["convalidated"]:
+            blockers.append(f"public constraint {name}: constraint is not validated")
+        actual = _normalized_definition(row["definition"])
+        expected = _normalized_definition(expected_definition)
+        if expected not in actual:
+            blockers.append(f"public constraint {name}: definition is not the required same-school foreign key")
     return blockers
 
 
@@ -83,7 +113,6 @@ def _staging_engine():
         raise RuntimeError("Refusing database host that is not the approved staging project")
     if url.database not in ("postgres", "postgresql"):
         raise RuntimeError("Refusing unexpected staging database name")
-    # libpq starts every connection read-only; this tool issues SELECT only.
     return create_engine(
         url,
         connect_args={"options": "-c default_transaction_read_only=on"},
@@ -102,7 +131,11 @@ def main():
                 role_row = connection.execute(
                     ROLE_QUERY, {"role_name": RUNTIME_ROLE}
                 ).mappings().first()
-            blockers = evaluate_catalog(table_rows, role_row)
+                constraint_rows = connection.execute(
+                    CONSTRAINT_QUERY,
+                    {"constraint_names": list(REQUIRED_COMPOSITE_FKS)},
+                ).mappings().all()
+            blockers = evaluate_catalog(table_rows, role_row, constraint_rows)
         finally:
             engine.dispose()
     except Exception as exc:
@@ -114,6 +147,7 @@ def main():
         "project_ref": STAGING_PROJECT_REF,
         "tables_checked": list(REQUIRED_TABLES),
         "runtime_role": RUNTIME_ROLE,
+        "composite_foreign_keys_checked": list(REQUIRED_COMPOSITE_FKS),
         "blockers": blockers,
         "scope_note": (
             "Catalog structure only; policy semantics, grants, effective role behavior, "
