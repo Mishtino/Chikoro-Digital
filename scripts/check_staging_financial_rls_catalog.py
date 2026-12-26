@@ -22,6 +22,7 @@ REQUIRED_TABLES = (
     "payments",
     "payment_allocations",
     "receipts",
+    "paynow_attempts",
 )
 REQUIRED_COMPOSITE_FKS = {
     "fk_invoice_student_school": {
