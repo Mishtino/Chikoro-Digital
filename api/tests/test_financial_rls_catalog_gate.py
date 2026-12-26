@@ -88,6 +88,12 @@ def test_catalog_gate_rejects_unvalidated_payment_composite_foreign_key():
     assert "public constraint fk_payment_student_school: constraint is not validated" in blockers
 
 
+def test_catalog_gate_accepts_schema_qualified_referenced_table_name():
+    rows = healthy_constraints()
+    rows[0]["definition"] = "FOREIGN KEY (school_id, student_id) REFERENCES public.students(school_id, id)"
+    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
+
+
 def test_catalog_gate_rejects_foreign_key_with_wrong_tenant_columns():
     rows = healthy_constraints()
     rows[0]["definition"] = "FOREIGN KEY (student_id) REFERENCES students(id)"
