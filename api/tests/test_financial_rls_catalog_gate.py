@@ -194,3 +194,9 @@ def test_role_membership_query_walks_transitive_memberships():
     assert "not membership.roleid = any(closure.path)" in sql
     assert "granted.rolsuper" in sql
     assert "granted.rolbypassrls" in sql
+
+
+def test_catalog_gate_rejects_missing_paynow_attempts_table():
+    rows = [row for row in healthy_rows() if row["table_name"] != "paynow_attempts"]
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    assert "public.paynow_attempts: table is missing" in blockers
