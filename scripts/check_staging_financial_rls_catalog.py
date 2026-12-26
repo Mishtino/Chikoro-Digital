@@ -70,7 +70,7 @@ CONSTRAINT_QUERY = text("""
      WHERE con.connamespace = 'public'::regnamespace
        AND con.conname = ANY(CAST(:constraint_names AS text[]))
        AND con.contype = 'f'
-     ORDER BY con.conname
+     ORDER BY con.conname, owning_ns.nspname, owning.relname
 """)
 
 
@@ -101,12 +101,40 @@ def evaluate_catalog(table_rows, role_row, constraint_rows):
         if role_row["superuser"]:
             blockers.append(f"role {RUNTIME_ROLE}: SUPERUSER is enabled")
 
-    constraints_by_name = {row["conname"]: row for row in constraint_rows}
+    constraints_by_name = {}
+    for row in constraint_rows:
+        constraints_by_name.setdefault(row["conname"], []).append(row)
+
     for name, expected in REQUIRED_COMPOSITE_FKS.items():
-        row = constraints_by_name.get(name)
-        if row is None:
+        named_rows = constraints_by_name.get(name, [])
+        if not named_rows:
             blockers.append(f"public constraint {name}: missing")
             continue
+
+        # PostgreSQL constraint names are scoped to a relation, not a schema.
+        # Select by the expected owning relation instead of letting a dict
+        # comprehension arbitrarily discard same-named constraints elsewhere.
+        owner_matches = [
+            candidate for candidate in named_rows
+            if candidate["owning_table"] == expected["owning_table"]
+        ]
+        if len(owner_matches) > 1:
+            blockers.append(
+                f"public constraint {name}: multiple constraints found on "
+                f"{expected['owning_table']}"
+            )
+            continue
+        if owner_matches:
+            row = owner_matches[0]
+        else:
+            row = sorted(
+                named_rows,
+                key=lambda candidate: (
+                    candidate["owning_table"],
+                    candidate["referenced_table"],
+                    candidate["definition"],
+                ),
+            )[0]
         if not row["convalidated"]:
             blockers.append(f"public constraint {name}: constraint is not validated")
         if row["owning_table"] != expected["owning_table"]:

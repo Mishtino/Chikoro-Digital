@@ -137,3 +137,25 @@ def test_catalog_gate_rejects_fk_attached_outside_public_schema():
         "attached to archive.invoices, expected public.invoices" in item
         for item in blockers
     )
+
+
+
+def test_catalog_gate_selects_expected_owner_when_fk_name_is_reused():
+    healthy = healthy_constraints()[0]
+    unrelated = dict(healthy)
+    unrelated["owning_table"] = "public.payment_allocations"
+    unrelated["referenced_table"] = "public.organizations"
+
+    for rows in ([healthy, unrelated], [unrelated, healthy]):
+        assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows + healthy_constraints()[1:]) == []
+
+
+def test_catalog_gate_rejects_ambiguous_same_name_on_expected_owner():
+    rows = healthy_constraints()
+    duplicate = dict(rows[0])
+    rows.append(duplicate)
+    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    assert (
+        "public constraint fk_invoice_student_school: multiple constraints found "
+        "on public.invoices"
+    ) in blockers
