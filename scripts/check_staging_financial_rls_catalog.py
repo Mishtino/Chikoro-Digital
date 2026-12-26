@@ -60,7 +60,7 @@ CONSTRAINT_QUERY = text("""
 
 
 def _normalized_definition(definition):
-    return " ".join(str(definition).lower().split())
+    return " ".join(str(definition).lower().replace("public.", "").split())
 
 
 def evaluate_catalog(table_rows, role_row, constraint_rows):
