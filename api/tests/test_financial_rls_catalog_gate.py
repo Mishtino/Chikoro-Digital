@@ -286,3 +286,56 @@ def test_catalog_gate_rejects_single_column_unique_instead_of_school_scoped_key(
     assert (
         "public.students: required unique constraint UNIQUE (school_id, id) is missing"
     ) in blockers
+
+
+
+def test_staging_engine_rejects_unapproved_project_ref(monkeypatch):
+    monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", "wrong-project")
+    monkeypatch.setenv(
+        "CHIKORO_STAGING_DATABASE_URL",
+        "postgresql://user:pass@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres",
+    )
+    try:
+        GATE._staging_engine()
+    except RuntimeError as exc:
+        assert "approved staging project" in str(exc)
+    else:
+        raise AssertionError("unapproved project ref must be rejected")
+
+
+def test_staging_engine_rejects_database_url_for_another_host(monkeypatch):
+    monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
+    monkeypatch.setenv(
+        "CHIKORO_STAGING_DATABASE_URL",
+        "postgresql://user:pass@db.xivzduvqpuqbecskxaoj.supabase.co:5432/postgres",
+    )
+    try:
+        GATE._staging_engine()
+    except RuntimeError as exc:
+        assert "not the approved staging project" in str(exc)
+    else:
+        raise AssertionError("production host must be rejected")
+
+
+def test_staging_engine_forces_read_only_transactions(monkeypatch):
+    captured = {}
+    sentinel = object()
+
+    def fake_create_engine(url, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return sentinel
+
+    monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
+    monkeypatch.setenv(
+        "CHIKORO_STAGING_DATABASE_URL",
+        "postgresql://user:pass@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres",
+    )
+    monkeypatch.setattr(GATE, "create_engine", fake_create_engine)
+
+    assert GATE._staging_engine() is sentinel
+    assert captured["url"].host == GATE.STAGING_DB_HOST
+    assert captured["kwargs"]["connect_args"] == {
+        "options": "-c default_transaction_read_only=on"
+    }
+    assert captured["kwargs"]["pool_pre_ping"] is True
