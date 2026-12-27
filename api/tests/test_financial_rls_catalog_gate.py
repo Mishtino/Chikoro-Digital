@@ -403,7 +403,7 @@ def test_staging_engine_rejects_malformed_ca_certificate(monkeypatch, tmp_path):
 
 def test_staging_engine_validates_ca_bundle_before_engine_creation(monkeypatch, tmp_path):
     ca_file = tmp_path / "staging-ca.pem"
-    ca_file.write_text("test CA placeholder")
+    ca_file.write_text(VALID_TEST_CA_CERT)
     sentinel = object()
     monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
     monkeypatch.setenv(
