@@ -239,6 +239,15 @@ def test_catalog_gate_rejects_allocation_or_receipt_fk_without_school_key():
         )
 
 
+def test_catalog_gate_fails_closed_when_unique_catalog_is_not_supplied():
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints()
+    )
+    assert (
+        "financial catalog: referenced composite unique constraints were not inspected"
+    ) in blockers
+
+
 def test_catalog_gate_accepts_all_referenced_composite_unique_prerequisites():
     assert GATE.evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(),
