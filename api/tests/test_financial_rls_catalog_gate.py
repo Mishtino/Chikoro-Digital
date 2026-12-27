@@ -350,6 +350,7 @@ def test_staging_engine_overrides_disabled_ssl_and_forces_verified_tls(monkeypat
     )
     monkeypatch.setenv("CHIKORO_STAGING_CA_CERT", str(ca_file))
     monkeypatch.setattr(GATE, "create_engine", fake_create_engine)
+    monkeypatch.setattr(GATE.ssl, "create_default_context", lambda **kwargs: object())
 
     assert GATE._staging_engine() is sentinel
     assert captured["url"].host == GATE.STAGING_DB_HOST
@@ -359,3 +360,41 @@ def test_staging_engine_overrides_disabled_ssl_and_forces_verified_tls(monkeypat
         "options": "-c default_transaction_read_only=on"
     }
     assert captured["kwargs"]["pool_pre_ping"] is True
+
+
+def test_staging_engine_rejects_malformed_ca_certificate(monkeypatch, tmp_path):
+    import ssl
+
+    ca_file = tmp_path / "malformed-ca.pem"
+    ca_file.write_text("not a PEM certificate")
+    monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
+    monkeypatch.setenv(
+        "CHIKORO_STAGING_DATABASE_URL",
+        "postgresql://user:pass@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres",
+    )
+    monkeypatch.setenv("CHIKORO_STAGING_CA_CERT", str(ca_file))
+
+    try:
+        GATE._staging_engine()
+    except RuntimeError as exc:
+        assert "valid PEM CA certificate bundle" in str(exc)
+    else:
+        raise AssertionError("malformed CA bundle must be rejected")
+
+
+def test_staging_engine_validates_ca_bundle_before_engine_creation(monkeypatch, tmp_path):
+    ca_file = tmp_path / "staging-ca.pem"
+    ca_file.write_text("test CA placeholder")
+    calls = []
+    monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
+    monkeypatch.setenv(
+        "CHIKORO_STAGING_DATABASE_URL",
+        "postgresql://user:pass@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres",
+    )
+    monkeypatch.setenv("CHIKORO_STAGING_CA_CERT", str(ca_file))
+    monkeypatch.setattr(GATE.ssl, "create_default_context", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(GATE, "create_engine", lambda *args, **kwargs: object())
+
+    GATE._staging_engine()
+
+    assert calls == [{"cafile": str(ca_file)}]
