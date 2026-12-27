@@ -39,6 +39,12 @@ def healthy_constraints():
 def healthy_role():
     return {"bypass_rls": False, "superuser": False}
 
+def healthy_unique_constraints():
+    return [
+        {"owning_table": table, "definition": definition}
+        for table, definition in GATE.REQUIRED_COMPOSITE_UNIQUES.items()
+    ]
+
 
 def test_catalog_gate_accepts_rls_runtime_role_and_validated_same_school_keys():
     assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), healthy_constraints()) == []
@@ -231,3 +237,37 @@ def test_catalog_gate_rejects_allocation_or_receipt_fk_without_school_key():
             item.startswith(f"public constraint {required_name}: definition is not")
             for item in blockers
         )
+
+
+def test_catalog_gate_accepts_all_referenced_composite_unique_prerequisites():
+    assert GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints(),
+        unique_constraint_rows=healthy_unique_constraints(),
+    ) == []
+
+
+def test_catalog_gate_rejects_each_missing_referenced_composite_unique_prerequisite():
+    for required_table, definition in GATE.REQUIRED_COMPOSITE_UNIQUES.items():
+        rows = [
+            row for row in healthy_unique_constraints()
+            if row["owning_table"] != required_table
+        ]
+        blockers = GATE.evaluate_catalog(
+            healthy_rows(), healthy_role(), healthy_constraints(),
+            unique_constraint_rows=rows,
+        )
+        assert (
+            f"{required_table}: required unique constraint {definition} is missing"
+        ) in blockers
+
+
+def test_catalog_gate_rejects_single_column_unique_instead_of_school_scoped_key():
+    rows = healthy_unique_constraints()
+    rows[0]["definition"] = "UNIQUE (id)"
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints(),
+        unique_constraint_rows=rows,
+    )
+    assert (
+        "public.students: required unique constraint UNIQUE (school_id, id) is missing"
+    ) in blockers
