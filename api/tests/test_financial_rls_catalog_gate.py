@@ -200,3 +200,34 @@ def test_catalog_gate_rejects_missing_paynow_attempts_table():
     rows = [row for row in healthy_rows() if row["table_name"] != "paynow_attempts"]
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.paynow_attempts: table is missing" in blockers
+
+def test_catalog_gate_rejects_each_missing_financial_tenant_composite_foreign_key():
+    for required_name in (
+        "fk_allocation_payment_school",
+        "fk_allocation_invoice_school",
+        "fk_receipt_payment_school",
+    ):
+        rows = [
+            row for row in healthy_constraints()
+            if row["conname"] != required_name
+        ]
+        blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+        assert f"public constraint {required_name}: missing" in blockers
+
+
+def test_catalog_gate_rejects_allocation_or_receipt_fk_without_school_key():
+    for required_name in (
+        "fk_allocation_payment_school",
+        "fk_allocation_invoice_school",
+        "fk_receipt_payment_school",
+    ):
+        rows = healthy_constraints()
+        target = next(row for row in rows if row["conname"] == required_name)
+        target["definition"] = target["definition"].replace(
+            "(school_id, ", "("
+        ).replace("(school_id, id)", "(id)")
+        blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+        assert any(
+            item.startswith(f"public constraint {required_name}: definition is not")
+            for item in blockers
+        )
