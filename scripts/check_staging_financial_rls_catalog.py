@@ -177,7 +177,11 @@ def evaluate_catalog(
             f"role {RUNTIME_ROLE}: member of elevated role {membership['role_name']}"
         )
 
-    if unique_constraint_rows is not None:
+    if unique_constraint_rows is None:
+        blockers.append(
+            "financial catalog: referenced composite unique constraints were not inspected"
+        )
+    else:
         unique_definitions = {
             (row["owning_table"], _normalized_definition(row["definition"]))
             for row in unique_constraint_rows
