@@ -24,6 +24,12 @@ REQUIRED_TABLES = (
     "receipts",
     "paynow_attempts",
 )
+REQUIRED_COMPOSITE_UNIQUES = {
+    "public.students": "UNIQUE (school_id, id)",
+    "public.invoices": "UNIQUE (school_id, id)",
+    "public.payments": "UNIQUE (school_id, id)",
+}
+
 REQUIRED_COMPOSITE_FKS = {
     "fk_invoice_student_school": {
         "owning_table": "public.invoices",
@@ -123,11 +129,27 @@ CONSTRAINT_QUERY = text("""
 """)
 
 
+UNIQUE_QUERY = text("""
+    SELECT con.conname,
+           owning_ns.nspname || '.' || owning.relname AS owning_table,
+           pg_get_constraintdef(con.oid) AS definition
+      FROM pg_constraint AS con
+      JOIN pg_class AS owning ON owning.oid = con.conrelid
+      JOIN pg_namespace AS owning_ns ON owning_ns.oid = owning.relnamespace
+     WHERE con.connamespace = 'public'::regnamespace
+       AND con.contype = 'u'
+       AND owning_ns.nspname || '.' || owning.relname = ANY(CAST(:table_names AS text[]))
+     ORDER BY owning_ns.nspname, owning.relname, con.conname
+""")
+
 def _normalized_definition(definition):
     return " ".join(str(definition).lower().replace("public.", "").split())
 
 
-def evaluate_catalog(table_rows, role_row, constraint_rows, elevated_membership_rows=()):
+def evaluate_catalog(
+    table_rows, role_row, constraint_rows, elevated_membership_rows=(),
+    unique_constraint_rows=(),
+):
     """Return deterministic structural and same-school FK blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
     blockers = []
@@ -154,6 +176,17 @@ def evaluate_catalog(table_rows, role_row, constraint_rows, elevated_membership_
         blockers.append(
             f"role {RUNTIME_ROLE}: member of elevated role {membership['role_name']}"
         )
+
+    unique_definitions = {
+        (row["owning_table"], _normalized_definition(row["definition"]))
+        for row in unique_constraint_rows
+    }
+    for table, definition in REQUIRED_COMPOSITE_UNIQUES.items():
+        expected_definition = _normalized_definition(definition)
+        if (table, expected_definition) not in unique_definitions:
+            blockers.append(
+                f"{table}: required unique constraint {definition} is missing"
+            )
 
     constraints_by_name = {}
     for row in constraint_rows:
@@ -244,6 +277,10 @@ def main():
                     CONSTRAINT_QUERY,
                     {"constraint_names": list(REQUIRED_COMPOSITE_FKS)},
                 ).mappings().all()
+                unique_constraint_rows = connection.execute(
+                    UNIQUE_QUERY,
+                    {"table_names": list(REQUIRED_COMPOSITE_UNIQUES)},
+                ).mappings().all()
                 elevated_membership_rows = connection.execute(
                     ROLE_MEMBERSHIP_QUERY,
                     {
@@ -252,7 +289,8 @@ def main():
                     },
                 ).mappings().all()
             blockers = evaluate_catalog(
-                table_rows, role_row, constraint_rows, elevated_membership_rows
+                table_rows, role_row, constraint_rows, elevated_membership_rows,
+                unique_constraint_rows,
             )
         finally:
             engine.dispose()
@@ -266,6 +304,7 @@ def main():
         "tables_checked": list(REQUIRED_TABLES),
         "runtime_role": RUNTIME_ROLE,
         "composite_foreign_keys_checked": list(REQUIRED_COMPOSITE_FKS),
+        "composite_unique_constraints_checked": list(REQUIRED_COMPOSITE_UNIQUES),
         "blockers": blockers,
         "scope_note": (
             "Catalog structure only; policy semantics, grants, effective role behavior, "
