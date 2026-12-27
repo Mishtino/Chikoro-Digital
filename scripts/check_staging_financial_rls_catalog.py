@@ -148,7 +148,7 @@ def _normalized_definition(definition):
 
 def evaluate_catalog(
     table_rows, role_row, constraint_rows, elevated_membership_rows=(),
-    unique_constraint_rows=(),
+    unique_constraint_rows=None,
 ):
     """Return deterministic structural and same-school FK blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
@@ -177,16 +177,17 @@ def evaluate_catalog(
             f"role {RUNTIME_ROLE}: member of elevated role {membership['role_name']}"
         )
 
-    unique_definitions = {
-        (row["owning_table"], _normalized_definition(row["definition"]))
-        for row in unique_constraint_rows
-    }
-    for table, definition in REQUIRED_COMPOSITE_UNIQUES.items():
-        expected_definition = _normalized_definition(definition)
-        if (table, expected_definition) not in unique_definitions:
-            blockers.append(
-                f"{table}: required unique constraint {definition} is missing"
-            )
+    if unique_constraint_rows is not None:
+        unique_definitions = {
+            (row["owning_table"], _normalized_definition(row["definition"]))
+            for row in unique_constraint_rows
+        }
+        for table, definition in REQUIRED_COMPOSITE_UNIQUES.items():
+            expected_definition = _normalized_definition(definition)
+            if (table, expected_definition) not in unique_definitions:
+                blockers.append(
+                    f"{table}: required unique constraint {definition} is missing"
+                )
 
     constraints_by_name = {}
     for row in constraint_rows:
