@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -260,8 +261,20 @@ def _staging_engine():
         raise RuntimeError("Refusing database host that is not the approved staging project")
     if url.database not in ("postgres", "postgresql"):
         raise RuntimeError("Refusing unexpected staging database name")
+    ca_cert = os.environ.get("CHIKORO_STAGING_CA_CERT", "")
+    if not ca_cert:
+        raise RuntimeError("CHIKORO_STAGING_CA_CERT is required for verified TLS")
+    ca_path = Path(ca_cert)
+    if not ca_path.is_file():
+        raise RuntimeError("CHIKORO_STAGING_CA_CERT must point to an existing CA certificate file")
+    # Override weaker URL settings. verify-full validates the CA chain and host.
+    secure_url = url.set(query={
+        **url.query,
+        "sslmode": "verify-full",
+        "sslrootcert": str(ca_path),
+    })
     return create_engine(
-        url,
+        secure_url,
         connect_args={"options": "-c default_transaction_read_only=on"},
         pool_pre_ping=True,
     )
