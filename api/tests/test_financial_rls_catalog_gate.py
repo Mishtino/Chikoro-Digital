@@ -10,6 +10,26 @@ SPEC = importlib.util.spec_from_file_location(
 GATE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GATE)
 
+VALID_TEST_CA_CERT = """-----BEGIN CERTIFICATE-----
+MIIDFTCCAf2gAwIBAgIUYiq0Q2abBFcAfrpxNAh9hWE6bLEwDQYJKoZIhvcNAQEL
+BQAwGjEYMBYGA1UEAwwPQ2hpa29ybyBUZXN0IENBMB4XDTI2MTIyNzIxMDMxNVoX
+DTM2MTIyNDIxMDMxNVowGjEYMBYGA1UEAwwPQ2hpa29ybyBUZXN0IENBMIIBIjAN
+BgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvYjbYjG4zUM4kxH+QTKbif+0/IBe
+56Oy1VTYs3TX55oD3+/kdryiNpTJWaI5c9pg7VJ5d2nv4F36OAjdJ6KtBLkTJLTe
+f2ruXVFnSVB0vfv4W19MUq7S54sYti16TdDpXTEeY3g2z3+Rdni4IzC0BnXIupwG
+zjI/RmmasJRQnHrzdX+NJyZyTAGF3IREIpq3d2FX++In6XI0Ree9QqSdBBSn/WqS
+Zfasq+pt/vMesOtqseeanAiL1rJwDWs7123VyuJS98QTvGU598DaMhdFUNZa1u8z
+I4dCGB5D15FFnlsLHG/PmmT95q9PZiRGdATpgxCj/t7d2+5T1/RlJtTfXQIDAQAB
+o1MwUTAdBgNVHQ4EFgQUcNt0pNz2FmSnWZPPvKX48oFjnbowHwYDVR0jBBgwFoAU
+cNt0pNz2FmSnWZPPvKX48oFjnbowDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0B
+AQsFAAOCAQEAvKW4fJbRc45jWVVF58gZWHDCoiOJ3Jn+uqv95zmUg435ArRQnyhH
+Y45M1rSMvJrd8wFHHWVlrFb4ReU28CVcVZcL2KsAgGRnqcrXxVdkvesz5u9+zoze
+pdLjCVs0h8P56X6sdbE2T7+g46aCheqa+eJl9JcWUzmydruKxtRwTIY529sdiGHr
+sf20JX7dSvv5aftORCMvRcqbrEWW0mJ2h/Oo9j8ynmn0udSU9GrHlTH3jP3nZNnc
+5F7ZK8MV1dCG1jFEyJujOXpu3gnSUvpQ6kW8Xi07Rv2Y3tOftXmZYjNoJeyKGPiD
+bQS8QFWY3CVwMH6NQB6UBwsLJUQbvaaYVg==
+-----END CERTIFICATE-----"""
+
 
 def healthy_rows():
     return [
@@ -336,7 +356,7 @@ def test_staging_engine_overrides_disabled_ssl_and_forces_verified_tls(monkeypat
     captured = {}
     sentinel = object()
     ca_file = tmp_path / "staging-ca.pem"
-    ca_file.write_text("test CA placeholder")
+    ca_file.write_text(VALID_TEST_CA_CERT)
 
     def fake_create_engine(url, **kwargs):
         captured["url"] = url
@@ -350,7 +370,6 @@ def test_staging_engine_overrides_disabled_ssl_and_forces_verified_tls(monkeypat
     )
     monkeypatch.setenv("CHIKORO_STAGING_CA_CERT", str(ca_file))
     monkeypatch.setattr(GATE, "create_engine", fake_create_engine)
-    monkeypatch.setattr(GATE.ssl, "create_default_context", lambda **kwargs: object())
 
     assert GATE._staging_engine() is sentinel
     assert captured["url"].host == GATE.STAGING_DB_HOST
@@ -385,16 +404,14 @@ def test_staging_engine_rejects_malformed_ca_certificate(monkeypatch, tmp_path):
 def test_staging_engine_validates_ca_bundle_before_engine_creation(monkeypatch, tmp_path):
     ca_file = tmp_path / "staging-ca.pem"
     ca_file.write_text("test CA placeholder")
-    calls = []
+    sentinel = object()
     monkeypatch.setenv("CHIKORO_STAGING_PROJECT_REF", GATE.STAGING_PROJECT_REF)
     monkeypatch.setenv(
         "CHIKORO_STAGING_DATABASE_URL",
         "postgresql://user:pass@db.ysshhqbemywakuahhazb.supabase.co:5432/postgres",
     )
     monkeypatch.setenv("CHIKORO_STAGING_CA_CERT", str(ca_file))
-    monkeypatch.setattr(GATE.ssl, "create_default_context", lambda **kwargs: calls.append(kwargs))
-    monkeypatch.setattr(GATE, "create_engine", lambda *args, **kwargs: object())
+    monkeypatch.setattr(GATE, "create_engine", lambda *args, **kwargs: sentinel)
 
-    GATE._staging_engine()
-
-    assert calls == [{"cafile": str(ca_file)}]
+    # Do not mock ssl.create_default_context: the real parser must accept this PEM.
+    assert GATE._staging_engine() is sentinel
