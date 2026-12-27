@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import sys
 from pathlib import Path
 
@@ -267,6 +268,11 @@ def _staging_engine():
     ca_path = Path(ca_cert)
     if not ca_path.is_file():
         raise RuntimeError("CHIKORO_STAGING_CA_CERT must point to an existing CA certificate file")
+    try:
+        # Fail before connecting if the configured trust bundle is empty or malformed.
+        ssl.create_default_context(cafile=str(ca_path))
+    except (OSError, ssl.SSLError) as exc:
+        raise RuntimeError("CHIKORO_STAGING_CA_CERT must contain a valid PEM CA certificate bundle") from exc
     # Override weaker URL settings. verify-full validates the CA chain and host.
     secure_url = url.set(query={
         **url.query,
