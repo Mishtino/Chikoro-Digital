@@ -46,53 +46,59 @@ def healthy_unique_constraints():
     ]
 
 
+def evaluate_catalog(*args, **kwargs):
+    """Use a complete healthy uniqueness catalog unless a test overrides it."""
+    kwargs.setdefault("unique_constraint_rows", healthy_unique_constraints())
+    return GATE.evaluate_catalog(*args, **kwargs)
+
+
 def test_catalog_gate_accepts_rls_runtime_role_and_validated_same_school_keys():
-    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), healthy_constraints()) == []
+    assert evaluate_catalog(healthy_rows(), healthy_role(), healthy_constraints()) == []
 
 
 def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
     rows = healthy_rows()
     rows[2]["policy_count"] = 0
-    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    blockers = evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.payments: no RLS policies are defined" in blockers
 
 
 def test_catalog_gate_requires_force_rls_on_every_financial_table():
     rows = healthy_rows()
     rows[0]["force_rls"] = False
-    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    blockers = evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.students: FORCE ROW LEVEL SECURITY is disabled" in blockers
 
 
 def test_catalog_gate_rejects_missing_table_and_bypass_role():
     rows = [row for row in healthy_rows() if row["table_name"] != "receipts"]
     role = {"bypass_rls": True, "superuser": False}
-    blockers = GATE.evaluate_catalog(rows, role, healthy_constraints())
+    blockers = evaluate_catalog(rows, role, healthy_constraints())
     assert "public.receipts: table is missing" in blockers
     assert "role chikoro_runtime: BYPASSRLS is enabled" in blockers
 
 
 def test_catalog_gate_rejects_superuser_runtime_role():
     role = {"bypass_rls": False, "superuser": True}
-    blockers = GATE.evaluate_catalog(healthy_rows(), role, healthy_constraints())
+    blockers = evaluate_catalog(healthy_rows(), role, healthy_constraints())
     assert "role chikoro_runtime: SUPERUSER is enabled" in blockers
 
 
 def test_catalog_gate_rejects_missing_runtime_role():
-    blockers = GATE.evaluate_catalog(healthy_rows(), None, healthy_constraints())
+    blockers = evaluate_catalog(healthy_rows(), None, healthy_constraints())
     assert "role chikoro_runtime: role is missing" in blockers
 
 
 def test_catalog_gate_rejects_missing_invoice_composite_foreign_key():
     rows = [row for row in healthy_constraints() if row["conname"] != "fk_invoice_student_school"]
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert "public constraint fk_invoice_student_school: missing" in blockers
 
 
 def test_catalog_gate_rejects_unvalidated_payment_composite_foreign_key():
     rows = healthy_constraints()
     rows[1]["convalidated"] = False
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert "public constraint fk_payment_student_school: constraint is not validated" in blockers
 
 
@@ -102,13 +108,13 @@ def test_catalog_gate_accepts_schema_qualified_referenced_table_name():
         "FOREIGN KEY (school_id, student_id) "
         "REFERENCES public.students(school_id, id)"
     )
-    assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
+    assert evaluate_catalog(healthy_rows(), healthy_role(), rows) == []
 
 
 def test_catalog_gate_rejects_foreign_key_with_wrong_tenant_columns():
     rows = healthy_constraints()
     rows[0]["definition"] = "FOREIGN KEY (student_id) REFERENCES students(id)"
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert any(
         item.startswith("public constraint fk_invoice_student_school: definition is not")
         for item in blockers
@@ -118,7 +124,7 @@ def test_catalog_gate_rejects_foreign_key_with_wrong_tenant_columns():
 def test_catalog_gate_rejects_correctly_named_fk_attached_to_wrong_table():
     rows = healthy_constraints()
     rows[0]["owning_table"] = "public.payment_allocations"
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert (
         "public constraint fk_invoice_student_school: attached to "
         "public.payment_allocations, expected public.invoices"
@@ -128,7 +134,7 @@ def test_catalog_gate_rejects_correctly_named_fk_attached_to_wrong_table():
 def test_catalog_gate_rejects_fk_referencing_wrong_table():
     rows = healthy_constraints()
     rows[1]["referenced_table"] = "public.organizations"
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert (
         "public constraint fk_payment_student_school: references "
         "public.organizations, expected public.students"
@@ -138,7 +144,7 @@ def test_catalog_gate_rejects_fk_referencing_wrong_table():
 def test_catalog_gate_rejects_fk_attached_outside_public_schema():
     rows = healthy_constraints()
     rows[0]["owning_table"] = "archive.invoices"
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert any(
         "attached to archive.invoices, expected public.invoices" in item
         for item in blockers
@@ -153,14 +159,14 @@ def test_catalog_gate_selects_expected_owner_when_fk_name_is_reused():
     unrelated["referenced_table"] = "public.organizations"
 
     for rows in ([healthy, unrelated], [unrelated, healthy]):
-        assert GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows + healthy_constraints()[1:]) == []
+        assert evaluate_catalog(healthy_rows(), healthy_role(), rows + healthy_constraints()[1:]) == []
 
 
 def test_catalog_gate_rejects_ambiguous_same_name_on_expected_owner():
     rows = healthy_constraints()
     duplicate = dict(rows[0])
     rows.append(duplicate)
-    blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+    blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
     assert (
         "public constraint fk_invoice_student_school: multiple constraints found "
         "on public.invoices"
@@ -169,7 +175,7 @@ def test_catalog_gate_rejects_ambiguous_same_name_on_expected_owner():
 
 def test_catalog_gate_rejects_direct_membership_in_supabase_service_role():
     membership = [{"role_name": "service_role", "superuser": False, "bypass_rls": True}]
-    blockers = GATE.evaluate_catalog(
+    blockers = evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(), membership
     )
     assert blockers == [
@@ -179,7 +185,7 @@ def test_catalog_gate_rejects_direct_membership_in_supabase_service_role():
 
 def test_catalog_gate_rejects_transitive_membership_in_superuser_role():
     membership = [{"role_name": "postgres", "superuser": True, "bypass_rls": True}]
-    blockers = GATE.evaluate_catalog(
+    blockers = evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(), membership
     )
     assert blockers == [
@@ -188,7 +194,7 @@ def test_catalog_gate_rejects_transitive_membership_in_superuser_role():
 
 
 def test_catalog_gate_accepts_runtime_role_without_elevated_memberships():
-    assert GATE.evaluate_catalog(
+    assert evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(), []
     ) == []
 
@@ -204,7 +210,7 @@ def test_role_membership_query_walks_transitive_memberships():
 
 def test_catalog_gate_rejects_missing_paynow_attempts_table():
     rows = [row for row in healthy_rows() if row["table_name"] != "paynow_attempts"]
-    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    blockers = evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.paynow_attempts: table is missing" in blockers
 
 def test_catalog_gate_rejects_each_missing_financial_tenant_composite_foreign_key():
@@ -217,7 +223,7 @@ def test_catalog_gate_rejects_each_missing_financial_tenant_composite_foreign_ke
             row for row in healthy_constraints()
             if row["conname"] != required_name
         ]
-        blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+        blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
         assert f"public constraint {required_name}: missing" in blockers
 
 
@@ -232,15 +238,24 @@ def test_catalog_gate_rejects_allocation_or_receipt_fk_without_school_key():
         target["definition"] = target["definition"].replace(
             "(school_id, ", "("
         ).replace("(school_id, id)", "(id)")
-        blockers = GATE.evaluate_catalog(healthy_rows(), healthy_role(), rows)
+        blockers = evaluate_catalog(healthy_rows(), healthy_role(), rows)
         assert any(
             item.startswith(f"public constraint {required_name}: definition is not")
             for item in blockers
         )
 
 
+def test_catalog_gate_fails_closed_when_unique_catalog_is_not_supplied():
+    blockers = GATE.evaluate_catalog(
+        healthy_rows(), healthy_role(), healthy_constraints()
+    )
+    assert (
+        "financial catalog: referenced composite unique constraints were not inspected"
+    ) in blockers
+
+
 def test_catalog_gate_accepts_all_referenced_composite_unique_prerequisites():
-    assert GATE.evaluate_catalog(
+    assert evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(),
         unique_constraint_rows=healthy_unique_constraints(),
     ) == []
@@ -252,7 +267,7 @@ def test_catalog_gate_rejects_each_missing_referenced_composite_unique_prerequis
             row for row in healthy_unique_constraints()
             if row["owning_table"] != required_table
         ]
-        blockers = GATE.evaluate_catalog(
+        blockers = evaluate_catalog(
             healthy_rows(), healthy_role(), healthy_constraints(),
             unique_constraint_rows=rows,
         )
@@ -264,7 +279,7 @@ def test_catalog_gate_rejects_each_missing_referenced_composite_unique_prerequis
 def test_catalog_gate_rejects_single_column_unique_instead_of_school_scoped_key():
     rows = healthy_unique_constraints()
     rows[0]["definition"] = "UNIQUE (id)"
-    blockers = GATE.evaluate_catalog(
+    blockers = evaluate_catalog(
         healthy_rows(), healthy_role(), healthy_constraints(),
         unique_constraint_rows=rows,
     )
