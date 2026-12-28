@@ -271,3 +271,15 @@ def test_catalog_gate_rejects_single_column_unique_instead_of_school_scoped_key(
     assert (
         "public.students: required unique constraint UNIQUE (school_id, id) is missing"
     ) in blockers
+
+
+def test_catalog_gate_requires_school_tenant_root_table():
+    assert "schools" in GATE.REQUIRED_TABLES
+    rows = [
+        row for row in healthy_rows()
+        if row["table_name"] != "schools"
+    ]
+    blockers = GATE.evaluate_catalog(
+        rows, healthy_role(), healthy_constraints()
+    )
+    assert "public.schools: table is missing" in blockers
