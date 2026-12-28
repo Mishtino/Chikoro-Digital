@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+import pytest
 from pydantic import ValidationError
 
 from app.deps_supabase import SupabasePrincipal, get_supabase_principal
