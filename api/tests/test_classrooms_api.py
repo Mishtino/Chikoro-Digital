@@ -2,12 +2,15 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from pydantic import ValidationError
+
 from app.deps_supabase import SupabasePrincipal, get_supabase_principal
 from app.main import app
 from app.models.class_assignment import ClassTeacherAssignment
 from app.models.classroom import ClassroomSettings
 from app.models.student import Student
 from app.models.user import User
+from app.routers.classrooms import ScheduleClassroom
 
 
 def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_schools):
@@ -57,3 +60,50 @@ def test_classroom_schedule_and_tenant_visibility(client, db_session, seed_two_s
         assert client.post("/classrooms", json=payload).status_code == 403
     finally:
         app.dependency_overrides.pop(get_supabase_principal, None)
+
+
+def _valid_classroom_schedule(**overrides):
+    starts_at = datetime.now(timezone.utc) + timedelta(days=1)
+    values = {
+        "class_name": "Form 4A",
+        "mode": "embedded",
+        "provider": "jitsi",
+        "starts_at": starts_at,
+        "ends_at": starts_at + timedelta(hours=1),
+    }
+    values.update(overrides)
+    return values
+
+
+def test_schedule_rejects_naive_timestamps():
+    values = _valid_classroom_schedule()
+    values["starts_at"] = values["starts_at"].replace(tzinfo=None)
+    with pytest.raises(ValidationError, match="Timezone-aware timestamps required"):
+        ScheduleClassroom.model_validate(values)
+
+
+def test_schedule_rejects_end_at_or_before_start():
+    values = _valid_classroom_schedule()
+    values["ends_at"] = values["starts_at"]
+    with pytest.raises(ValidationError, match="End must follow start"):
+        ScheduleClassroom.model_validate(values)
+
+
+def test_schedule_rejects_sessions_longer_than_four_hours():
+    values = _valid_classroom_schedule()
+    values["ends_at"] = values["starts_at"] + timedelta(hours=4, seconds=1)
+    with pytest.raises(ValidationError, match="Maximum session duration is four hours"):
+        ScheduleClassroom.model_validate(values)
+
+
+def test_schedule_accepts_exact_four_hour_boundary():
+    values = _valid_classroom_schedule()
+    values["ends_at"] = values["starts_at"] + timedelta(hours=4)
+    scheduled = ScheduleClassroom.model_validate(values)
+    assert scheduled.ends_at - scheduled.starts_at == timedelta(hours=4)
+
+
+def test_embedded_schedule_rejects_non_jitsi_provider():
+    values = _valid_classroom_schedule(provider="google_meet")
+    with pytest.raises(ValidationError, match="Only the Jitsi embedded adapter is proposed"):
+        ScheduleClassroom.model_validate(values)
