@@ -376,9 +376,16 @@ def test_staging_engine_overrides_disabled_ssl_and_forces_verified_tls(monkeypat
     assert captured["url"].query["sslmode"] == "verify-full"
     assert captured["url"].query["sslrootcert"] == str(ca_file)
     assert captured["kwargs"]["connect_args"] == {
-        "options": "-c default_transaction_read_only=on"
+        "connect_timeout": 10,
+        "options": (
+            "-c default_transaction_read_only=on "
+            "-c statement_timeout=15000 "
+            "-c lock_timeout=5000 "
+            "-c idle_in_transaction_session_timeout=10000"
+        ),
     }
     assert captured["kwargs"]["pool_pre_ping"] is True
+    assert captured["kwargs"]["pool_timeout"] == 10
 
 
 def test_staging_engine_rejects_malformed_ca_certificate(monkeypatch, tmp_path):
