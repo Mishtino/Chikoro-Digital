@@ -1,6 +1,7 @@
 """Classroom scheduling API tests. Uses synthetic schools and overridden identity."""
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -108,3 +109,25 @@ def test_embedded_schedule_rejects_non_jitsi_provider():
     values = _valid_classroom_schedule(provider="google_meet")
     with pytest.raises(ValidationError, match="Only the Jitsi embedded adapter is proposed"):
         ScheduleClassroom.model_validate(values)
+
+
+def test_schedule_uses_elapsed_time_across_dst_fall_back():
+    zone = ZoneInfo("America/New_York")
+    values = _valid_classroom_schedule(
+        starts_at=datetime(2027, 11, 7, 0, 30, tzinfo=zone),
+        ends_at=datetime(2027, 11, 7, 4, 30, tzinfo=zone),
+    )
+    # The wall clock advances four hours, but the DST fallback makes this
+    # five elapsed hours. The four-hour maximum must use absolute time.
+    with pytest.raises(ValidationError, match="Maximum session duration is four hours"):
+        ScheduleClassroom.model_validate(values)
+
+
+def test_schedule_accepts_end_in_repeated_dst_hour_when_instant_is_later():
+    zone = ZoneInfo("America/New_York")
+    values = _valid_classroom_schedule(
+        starts_at=datetime(2027, 11, 7, 1, 30, tzinfo=zone, fold=0),
+        ends_at=datetime(2027, 11, 7, 1, 15, tzinfo=zone, fold=1),
+    )
+    scheduled = ScheduleClassroom.model_validate(values)
+    assert scheduled.ends_at.astimezone(timezone.utc) > scheduled.starts_at.astimezone(timezone.utc)
