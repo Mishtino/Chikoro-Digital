@@ -23,6 +23,10 @@ def healthy_rows():
     ]
 
 
+def row_for_table(rows, table_name):
+    return next(row for row in rows if row["table_name"] == table_name)
+
+
 def healthy_constraints():
     return [
         {
@@ -51,15 +55,15 @@ def test_catalog_gate_accepts_rls_runtime_role_and_validated_same_school_keys():
 
 
 def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
-    rows = healthy_rows()
-    rows[2]["policy_count"] = 0
+    rows = list(reversed(healthy_rows()))
+    row_for_table(rows, "payments")["policy_count"] = 0
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.payments: no RLS policies are defined" in blockers
 
 
 def test_catalog_gate_requires_force_rls_on_every_financial_table():
-    rows = healthy_rows()
-    rows[0]["force_rls"] = False
+    rows = list(reversed(healthy_rows()))
+    row_for_table(rows, "students")["force_rls"] = False
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.students: FORCE ROW LEVEL SECURITY is disabled" in blockers
 
@@ -271,3 +275,15 @@ def test_catalog_gate_rejects_single_column_unique_instead_of_school_scoped_key(
     assert (
         "public.students: required unique constraint UNIQUE (school_id, id) is missing"
     ) in blockers
+
+
+def test_catalog_gate_requires_school_tenant_root_table():
+    assert "schools" in GATE.REQUIRED_TABLES
+    rows = [
+        row for row in healthy_rows()
+        if row["table_name"] != "schools"
+    ]
+    blockers = GATE.evaluate_catalog(
+        rows, healthy_role(), healthy_constraints()
+    )
+    assert "public.schools: table is missing" in blockers
