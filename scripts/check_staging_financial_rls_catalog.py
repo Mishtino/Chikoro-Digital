@@ -281,8 +281,17 @@ def _staging_engine():
     })
     return create_engine(
         secure_url,
-        connect_args={"options": "-c default_transaction_read_only=on"},
+        connect_args={
+            "connect_timeout": 10,
+            "options": (
+                "-c default_transaction_read_only=on "
+                "-c statement_timeout=15000 "
+                "-c lock_timeout=5000 "
+                "-c idle_in_transaction_session_timeout=10000"
+            ),
+        },
         pool_pre_ping=True,
+        pool_timeout=10,
     )
 
 
