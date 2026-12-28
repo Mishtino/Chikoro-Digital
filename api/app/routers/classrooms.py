@@ -28,11 +28,13 @@ class ScheduleClassroom(BaseModel):
             raise ValueError("Class name required")
         if self.starts_at.tzinfo is None or self.ends_at.tzinfo is None:
             raise ValueError("Timezone-aware timestamps required")
-        if self.starts_at >= self.ends_at:
+        starts_utc = self.starts_at.astimezone(timezone.utc)
+        ends_utc = self.ends_at.astimezone(timezone.utc)
+        if starts_utc >= ends_utc:
             raise ValueError("End must follow start")
-        if (self.ends_at - self.starts_at).total_seconds() > 4 * 3600:
+        if (ends_utc - starts_utc).total_seconds() > 4 * 3600:
             raise ValueError("Maximum session duration is four hours")
-        if self.starts_at <= datetime.now(timezone.utc):
+        if starts_utc <= datetime.now(timezone.utc):
             raise ValueError("Session must start in the future")
         if self.mode == "embedded" and self.provider != "jitsi":
             raise ValueError("Only the Jitsi embedded adapter is proposed")
