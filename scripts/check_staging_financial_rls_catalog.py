@@ -56,6 +56,16 @@ REQUIRED_COMPOSITE_FKS = {
         "referenced_table": "public.payments",
         "definition": "FOREIGN KEY (school_id, payment_id) REFERENCES payments(school_id, id)",
     },
+    "fk_paynow_student_school": {
+        "owning_table": "public.paynow_attempts",
+        "referenced_table": "public.students",
+        "definition": "FOREIGN KEY (school_id, student_id) REFERENCES students(school_id, id)",
+    },
+    "fk_paynow_invoice_school": {
+        "owning_table": "public.paynow_attempts",
+        "referenced_table": "public.invoices",
+        "definition": "FOREIGN KEY (school_id, invoice_id) REFERENCES invoices(school_id, id)",
+    },
 }
 
 TABLE_QUERY = text("""
