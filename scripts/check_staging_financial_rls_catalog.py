@@ -17,6 +17,7 @@ STAGING_PROJECT_REF = "ysshhqbemywakuahhazb"
 STAGING_DB_HOST = f"db.{STAGING_PROJECT_REF}.supabase.co"
 RUNTIME_ROLE = "chikoro_runtime"
 REQUIRED_TABLES = (
+    "schools",
     "students",
     "invoices",
     "payments",
