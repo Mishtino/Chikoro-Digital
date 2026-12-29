@@ -212,6 +212,8 @@ def test_catalog_gate_rejects_each_missing_financial_tenant_composite_foreign_ke
         "fk_allocation_payment_school",
         "fk_allocation_invoice_school",
         "fk_receipt_payment_school",
+        "fk_paynow_student_school",
+        "fk_paynow_invoice_school",
     ):
         rows = [
             row for row in healthy_constraints()
@@ -226,6 +228,8 @@ def test_catalog_gate_rejects_allocation_or_receipt_fk_without_school_key():
         "fk_allocation_payment_school",
         "fk_allocation_invoice_school",
         "fk_receipt_payment_school",
+        "fk_paynow_student_school",
+        "fk_paynow_invoice_school",
     ):
         rows = healthy_constraints()
         target = next(row for row in rows if row["conname"] == required_name)
