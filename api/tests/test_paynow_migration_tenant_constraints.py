@@ -46,3 +46,29 @@ def test_paynow_migration_keeps_browser_roles_denied_until_policies_are_reviewed
         sql,
         re.IGNORECASE | re.DOTALL,
     )
+
+
+def test_paynow_migration_creates_unique_index_targets_before_composite_foreign_keys():
+    sql = MIGRATION.read_text(encoding="utf-8")
+
+    required_indexes = (
+        (
+            r"CREATE\s+UNIQUE\s+INDEX\s+ux_students_school_id_id"
+            r"\s+ON\s+public\.students\s*\(\s*school_id\s*,\s*id\s*\)"
+        ),
+        (
+            r"CREATE\s+UNIQUE\s+INDEX\s+ux_invoices_school_student_id"
+            r"\s+ON\s+public\.invoices\s*\(\s*school_id\s*,"
+            r"\s*student_id\s*,\s*id\s*\)"
+        ),
+    )
+
+    table_creation = re.search(r"CREATE\s+TABLE\s+public\.paynow_attempts", sql, re.IGNORECASE)
+    assert table_creation, "Paynow attempts table definition is missing"
+
+    for pattern in required_indexes:
+        match = re.search(pattern, sql, re.IGNORECASE)
+        assert match, f"Missing composite unique index required by a Paynow foreign key: {pattern}"
+        assert match.start() < table_creation.start(), (
+            "Composite unique index must exist before PostgreSQL creates the referencing foreign key"
+        )
