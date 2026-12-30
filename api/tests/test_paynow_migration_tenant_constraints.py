@@ -95,5 +95,8 @@ def test_paynow_rehearsal_pairs_composite_foreign_key_columns_by_ordinal():
     # inspection; the baseline contract must not demand migration-only keys.
     assert rehearsal.count("WITH ORDINALITY") >= 2
     assert '("school_id", "schools", "id")' in rehearsal
-    assert 'expected_paynow_foreign_keys = {' in rehearsal
+    assert 'expected_baseline_paynow_foreign_keys = {' in rehearsal
+    assert 'expected_repaired_paynow_foreign_keys = {' in rehearsal
+    assert 'repaired_foreign_keys != expected_repaired_paynow_foreign_keys' in rehearsal
+    assert 'actual_paynow_foreign_keys != expected_baseline_paynow_foreign_keys' in rehearsal
     assert "information_schema.constraint_column_usage" not in rehearsal
