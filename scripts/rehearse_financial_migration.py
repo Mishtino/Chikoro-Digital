@@ -126,7 +126,7 @@ def run():
         # The canonical baseline has only the original single-column
         # relationships. Composite tenant constraints are asserted after the
         # proposed staging migration creates the replacement Paynow table.
-        expected_paynow_foreign_keys = {
+        expected_baseline_paynow_foreign_keys = {
             ("school_id", "schools", "id"),
             ("student_id", "students", "id"),
             ("invoice_id", "invoices", "id"),
@@ -157,11 +157,11 @@ def run():
                      AND source.relname = 'paynow_attempts'"""
             ).fetchall()
         }
-        if actual_paynow_foreign_keys != expected_paynow_foreign_keys:
+        if actual_paynow_foreign_keys != expected_baseline_paynow_foreign_keys:
             raise AssertionError(
-                "paynow_attempts foreign-key contract mismatch: "
-                f"missing={expected_paynow_foreign_keys - actual_paynow_foreign_keys}, "
-                f"unexpected={actual_paynow_foreign_keys - expected_paynow_foreign_keys}"
+                "paynow_attempts baseline foreign-key contract mismatch: "
+                f"missing={expected_baseline_paynow_foreign_keys - actual_paynow_foreign_keys}, "
+                f"unexpected={actual_paynow_foreign_keys - expected_baseline_paynow_foreign_keys}"
             )
 
         expected_paynow_indexes = {
@@ -356,10 +356,19 @@ def run():
                      AND source.relname = 'paynow_attempts'"""
             ).fetchall()
         }
-        if repaired_foreign_keys != expected_paynow_foreign_keys:
+        expected_repaired_paynow_foreign_keys = {
+            ("school_id", "schools", "id"),
+            ("school_id", "students", "school_id"),
+            ("student_id", "students", "id"),
+            ("school_id", "invoices", "school_id"),
+            ("student_id", "invoices", "student_id"),
+            ("invoice_id", "invoices", "id"),
+        }
+        if repaired_foreign_keys != expected_repaired_paynow_foreign_keys:
             raise AssertionError(
                 "Paynow staging migration foreign-key mismatch: "
-                f"expected={expected_paynow_foreign_keys}, actual={repaired_foreign_keys}"
+                f"missing={expected_repaired_paynow_foreign_keys - repaired_foreign_keys}, "
+                f"unexpected={repaired_foreign_keys - expected_repaired_paynow_foreign_keys}"
             )
 
         repaired_indexes = {
