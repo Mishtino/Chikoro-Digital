@@ -123,12 +123,12 @@ def run():
         # ordinal position. constraint_column_usage alone is not sufficient:
         # joining it by constraint name creates a Cartesian pairing for
         # composite keys and can report impossible cross-column relationships.
+        # The canonical baseline has only the original single-column
+        # relationships. Composite tenant constraints are asserted after the
+        # proposed staging migration creates the replacement Paynow table.
         expected_paynow_foreign_keys = {
             ("school_id", "schools", "id"),
-            ("school_id", "students", "school_id"),
             ("student_id", "students", "id"),
-            ("school_id", "invoices", "school_id"),
-            ("student_id", "invoices", "student_id"),
             ("invoice_id", "invoices", "id"),
         }
         actual_paynow_foreign_keys = {
@@ -327,21 +327,33 @@ def run():
                 f"unexpected={repaired_columns - expected_paynow_columns}"
             )
 
+        # Verify migrated composite keys by matching each source and target
+        # attribute at the same ordinal position. Joining the information_schema
+        # usage views by constraint name alone creates false cross-column pairs.
         repaired_foreign_keys = {
             (row[0], row[1], row[2]) for row in db.execute(
-                """SELECT kcu.column_name, ccu.table_name, ccu.column_name
-                   FROM information_schema.table_constraints tc
-                   JOIN information_schema.key_column_usage kcu
-                     ON tc.constraint_catalog = kcu.constraint_catalog
-                    AND tc.constraint_schema = kcu.constraint_schema
-                    AND tc.constraint_name = kcu.constraint_name
-                   JOIN information_schema.constraint_column_usage ccu
-                     ON tc.constraint_catalog = ccu.constraint_catalog
-                    AND tc.constraint_schema = ccu.constraint_schema
-                    AND tc.constraint_name = ccu.constraint_name
-                   WHERE tc.constraint_type = 'FOREIGN KEY'
-                     AND tc.table_schema = 'public'
-                     AND tc.table_name = 'paynow_attempts'"""
+                """SELECT source_column.attname, target.relname, target_column.attname
+                   FROM pg_constraint fk
+                   JOIN pg_class source
+                     ON source.oid = fk.conrelid
+                   JOIN pg_namespace source_schema
+                     ON source_schema.oid = source.relnamespace
+                   JOIN pg_class target
+                     ON target.oid = fk.confrelid
+                   CROSS JOIN LATERAL unnest(fk.conkey)
+                     WITH ORDINALITY AS source_key(attnum, position)
+                   JOIN LATERAL unnest(fk.confkey)
+                     WITH ORDINALITY AS target_key(attnum, position)
+                     ON target_key.position = source_key.position
+                   JOIN pg_attribute source_column
+                     ON source_column.attrelid = source.oid
+                    AND source_column.attnum = source_key.attnum
+                   JOIN pg_attribute target_column
+                     ON target_column.attrelid = target.oid
+                    AND target_column.attnum = target_key.attnum
+                   WHERE fk.contype = 'f'
+                     AND source_schema.nspname = 'public'
+                     AND source.relname = 'paynow_attempts'"""
             ).fetchall()
         }
         if repaired_foreign_keys != expected_paynow_foreign_keys:
