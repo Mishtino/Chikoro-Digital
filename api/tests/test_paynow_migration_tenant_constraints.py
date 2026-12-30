@@ -90,3 +90,10 @@ def test_paynow_rehearsal_pairs_composite_foreign_key_columns_by_ordinal():
     assert '("school_id", "invoices", "school_id")' in rehearsal
     assert '("student_id", "invoices", "student_id")' in rehearsal
     assert '("invoice_id", "invoices", "id")' in rehearsal
+
+    # Both baseline and post-migration checks must use ordinal-aware catalog
+    # inspection; the baseline contract must not demand migration-only keys.
+    assert rehearsal.count("WITH ORDINALITY") >= 2
+    assert '("school_id", "schools", "id")' in rehearsal
+    assert 'expected_paynow_foreign_keys = {' in rehearsal
+    assert "information_schema.constraint_column_usage" not in rehearsal
