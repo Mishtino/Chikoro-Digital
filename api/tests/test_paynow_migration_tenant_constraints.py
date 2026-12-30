@@ -72,3 +72,31 @@ def test_paynow_migration_creates_unique_index_targets_before_composite_foreign_
         assert match.start() < table_creation.start(), (
             "Composite unique index must exist before PostgreSQL creates the referencing foreign key"
         )
+
+
+def test_paynow_rehearsal_pairs_composite_foreign_key_columns_by_ordinal():
+    rehearsal = (
+        Path(__file__).resolve().parents[2]
+        / "scripts"
+        / "rehearse_financial_migration.py"
+    ).read_text(encoding="utf-8")
+
+    assert "unnest(fk.conkey)" in rehearsal
+    assert "unnest(fk.confkey)" in rehearsal
+    assert "WITH ORDINALITY" in rehearsal
+    assert "target_key.position = source_key.position" in rehearsal
+    assert '("school_id", "students", "school_id")' in rehearsal
+    assert '("student_id", "students", "id")' in rehearsal
+    assert '("school_id", "invoices", "school_id")' in rehearsal
+    assert '("student_id", "invoices", "student_id")' in rehearsal
+    assert '("invoice_id", "invoices", "id")' in rehearsal
+
+    # Both baseline and post-migration checks must use ordinal-aware catalog
+    # inspection; the baseline contract must not demand migration-only keys.
+    assert rehearsal.count("WITH ORDINALITY") >= 2
+    assert '("school_id", "schools", "id")' in rehearsal
+    assert 'expected_baseline_paynow_foreign_keys = {' in rehearsal
+    assert 'expected_repaired_paynow_foreign_keys = {' in rehearsal
+    assert 'repaired_foreign_keys != expected_repaired_paynow_foreign_keys' in rehearsal
+    assert 'actual_paynow_foreign_keys != expected_baseline_paynow_foreign_keys' in rehearsal
+    assert "information_schema.constraint_column_usage" not in rehearsal
