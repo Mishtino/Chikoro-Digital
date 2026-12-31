@@ -57,3 +57,26 @@ def test_catalog_gate_rejects_superuser_runtime_role():
 def test_catalog_gate_rejects_missing_runtime_role():
     blockers = GATE.evaluate_catalog(healthy_rows(), None)
     assert "role chikoro_runtime: role is missing" in blockers
+
+
+def test_catalog_gate_inventory_includes_every_financial_relation():
+    assert {
+        "invoices",
+        "invoice_lines",
+        "payments",
+        "payment_allocations",
+        "receipts",
+        "paynow_attempts",
+    }.issubset(set(GATE.REQUIRED_TABLES))
+
+
+def test_catalog_gate_fails_closed_when_new_financial_relations_are_missing():
+    rows = [
+        row for row in healthy_rows()
+        if row["table_name"] not in {"invoice_lines", "paynow_attempts"}
+    ]
+    blockers = GATE.evaluate_catalog(
+        rows, {"bypass_rls": False, "superuser": False}
+    )
+    assert "public.invoice_lines: table is missing" in blockers
+    assert "public.paynow_attempts: table is missing" in blockers
