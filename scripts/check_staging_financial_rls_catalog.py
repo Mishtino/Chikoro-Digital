@@ -19,9 +19,11 @@ RUNTIME_ROLE = "chikoro_runtime"
 REQUIRED_TABLES = (
     "students",
     "invoices",
+    "invoice_lines",
     "payments",
     "payment_allocations",
     "receipts",
+    "paynow_attempts",
 )
 
 TABLE_QUERY = text("""
