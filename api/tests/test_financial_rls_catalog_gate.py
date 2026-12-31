@@ -30,7 +30,8 @@ def test_catalog_gate_accepts_complete_rls_structure_and_non_bypass_runtime_role
 
 def test_catalog_gate_fails_closed_when_any_financial_policy_is_missing():
     rows = healthy_rows()
-    rows[2]["policy_count"] = 0
+    payments_row = next(row for row in rows if row["table_name"] == "payments")
+    payments_row["policy_count"] = 0
     blockers = GATE.evaluate_catalog(rows, {"bypass_rls": False, "superuser": False})
     assert "public.payments: no RLS policies are defined" in blockers
 
