@@ -4,7 +4,7 @@
 --
 -- Purpose:
 --   Capture the applied Supabase migration ledger and the presence of all six
---   financial relations before any proposed migration rehearsal.
+--   required financial relations before any proposed migration rehearsal.
 --   A missing relation is a baseline discrepancy, not permission to create it.
 --
 -- Observed staging snapshot on 2026-12-31:
@@ -13,7 +13,7 @@
 --   payments             present
 --   payment_allocations  present
 --   receipts             present
---   paynow_attempts      present
+--   paynow_attempts      missing
 --   migration count      5
 --
 -- The snapshot is informational, not an acceptance shortcut. Re-run this
