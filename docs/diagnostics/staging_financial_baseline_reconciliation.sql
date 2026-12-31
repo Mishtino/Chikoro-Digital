@@ -3,27 +3,32 @@
 -- This query does not create, alter, grant, or modify database objects or data.
 --
 -- Purpose:
---   Capture the actual applied Supabase migration ledger and the presence of
---   the four financial tables before rehearsing proposed Paynow migrations.
---   A missing table is a baseline discrepancy, not permission to create it.
+--   Capture the applied Supabase migration ledger and the presence of all six
+--   financial relations before any proposed migration rehearsal.
+--   A missing relation is a baseline discrepancy, not permission to create it.
 --
--- Expected staging result at the time this check was added:
+-- Observed staging snapshot on 2026-12-31:
 --   invoices             present
+--   invoice_lines        present
 --   payments             present
 --   payment_allocations  present
---   paynow_attempts      missing
+--   receipts             present
+--   paynow_attempts      present
 --   migration count      5
 --
--- Re-run before every rehearsal and compare the returned ledger with the
+-- The snapshot is informational, not an acceptance shortcut. Re-run this
+-- query before every rehearsal and compare the returned ledger with the
 -- repository's proposed migration sequence. Do not apply migrations until
--- the discrepancy is explained and the staged migration is independently
+-- the baseline is explained and the staged migration is independently
 -- reviewed for additive, idempotent, and rollback-safe behavior.
 
 WITH required_tables(table_name) AS (
   VALUES
     ('invoices'),
+    ('invoice_lines'),
     ('payments'),
     ('payment_allocations'),
+    ('receipts'),
     ('paynow_attempts')
 ),
 table_inventory AS (
@@ -35,7 +40,7 @@ table_inventory AS (
 ledger AS (
   SELECT
     count(*)::integer AS migration_count,
-    string_agg(version || ':' || name, E'\\n' ORDER BY version) AS applied_migrations
+    string_agg(version || ':' || name, E'\n' ORDER BY version) AS applied_migrations
   FROM supabase_migrations.schema_migrations
 )
 SELECT
