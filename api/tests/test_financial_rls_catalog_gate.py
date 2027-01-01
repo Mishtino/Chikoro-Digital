@@ -286,3 +286,20 @@ def test_catalog_gate_requires_schools_tenant_root():
     ]
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.schools: table is missing" in blockers
+
+
+
+def test_catalog_gate_requires_policy_on_schools_tenant_root():
+    rows = healthy_rows()
+    target = next(row for row in rows if row["table_name"] == "schools")
+    target["policy_count"] = 0
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    assert "public.schools: no RLS policies are defined" in blockers
+
+
+def test_catalog_gate_requires_force_rls_on_schools_tenant_root():
+    rows = healthy_rows()
+    target = next(row for row in rows if row["table_name"] == "schools")
+    target["force_rls"] = False
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    assert "public.schools: FORCE ROW LEVEL SECURITY is disabled" in blockers
