@@ -303,3 +303,13 @@ def test_catalog_gate_requires_force_rls_on_schools_tenant_root():
     target["force_rls"] = False
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.schools: FORCE ROW LEVEL SECURITY is disabled" in blockers
+
+
+
+def test_policy_inventory_query_exposes_predicates_for_manual_review():
+    sql = str(GATE.POLICY_QUERY).lower()
+    assert "from pg_policies" in sql
+    assert "tablename = any" in sql
+    assert "qual" in sql
+    assert "with_check" in sql
+    assert "order by tablename, policyname" in sql
