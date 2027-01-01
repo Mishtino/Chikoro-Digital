@@ -172,9 +172,35 @@ def _normalized_definition(definition):
     return " ".join(str(definition).lower().replace("public.", "").split())
 
 
+def evaluate_policy_definitions(policy_rows):
+    """Reject explicitly unconditional predicates on protected financial tables.
+
+    This is a conservative structural guard, not a SQL policy proof. Complex
+    expressions still require manual review and cross-tenant integration tests.
+    """
+    blockers = []
+    for row in policy_rows or ():
+        table = row.get("tablename")
+        if table not in REQUIRED_TABLES:
+            continue
+        command = str(row.get("cmd") or "").upper()
+        policy_name = row.get("policyname") or "<unnamed>"
+        using = " ".join(str(row.get("qual") or "").strip().lower().split())
+        check = " ".join(str(row.get("with_check") or "").strip().lower().split())
+        if command in ("SELECT", "UPDATE", "DELETE", "ALL") and using in ("true", "(true)"):
+            blockers.append(
+                f"public.{table}: policy {policy_name} has an unconditional USING predicate"
+            )
+        if command in ("INSERT", "UPDATE", "ALL") and check in ("true", "(true)"):
+            blockers.append(
+                f"public.{table}: policy {policy_name} has an unconditional WITH CHECK predicate"
+            )
+    return blockers
+
+
 def evaluate_catalog(
     table_rows, role_row, constraint_rows, elevated_membership_rows=(),
-    unique_constraint_rows=None,
+    unique_constraint_rows=None, policy_rows=None,
 ):
     """Return deterministic structural and same-school FK blockers."""
     by_name = {row["table_name"]: row for row in table_rows}
@@ -267,6 +293,7 @@ def evaluate_catalog(
             blockers.append(
                 f"public constraint {name}: definition is not the required same-school foreign key"
             )
+    blockers.extend(evaluate_policy_definitions(policy_rows))
     return blockers
 
 
@@ -321,7 +348,7 @@ def main():
                 ).mappings().all()
             blockers = evaluate_catalog(
                 table_rows, role_row, constraint_rows, elevated_membership_rows,
-                unique_constraint_rows,
+                unique_constraint_rows, policy_rows,
             )
         finally:
             engine.dispose()
