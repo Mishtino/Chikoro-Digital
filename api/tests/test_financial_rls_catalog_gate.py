@@ -321,3 +321,17 @@ def test_catalog_gate_rejects_missing_invoice_lines_table():
     ]
     blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
     assert "public.invoice_lines: table is missing" in blockers
+
+
+
+def test_catalog_gate_requires_a_policy_for_every_required_relation():
+    for table_name in GATE.REQUIRED_TABLES:
+        rows = healthy_rows()
+        target = next(row for row in rows if row["table_name"] == table_name)
+        target["policy_count"] = 0
+
+        blockers = GATE.evaluate_catalog(
+            rows, healthy_role(), healthy_constraints()
+        )
+
+        assert f"public.{table_name}: no RLS policies are defined" in blockers
