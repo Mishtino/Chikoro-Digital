@@ -313,3 +313,11 @@ def test_policy_inventory_query_exposes_predicates_for_manual_review():
     assert "qual" in sql
     assert "with_check" in sql
     assert "order by tablename, policyname" in sql
+
+def test_catalog_gate_rejects_missing_invoice_lines_table():
+    rows = [
+        row for row in healthy_rows()
+        if row["table_name"] != "invoice_lines"
+    ]
+    blockers = GATE.evaluate_catalog(rows, healthy_role(), healthy_constraints())
+    assert "public.invoice_lines: table is missing" in blockers
