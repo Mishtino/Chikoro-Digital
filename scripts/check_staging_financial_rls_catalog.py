@@ -20,6 +20,7 @@ REQUIRED_TABLES = (
     "schools",
     "students",
     "invoices",
+    "invoice_lines",
     "payments",
     "payment_allocations",
     "receipts",
