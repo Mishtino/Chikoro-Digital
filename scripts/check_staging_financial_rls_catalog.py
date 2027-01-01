@@ -84,6 +84,21 @@ TABLE_QUERY = text("""
      GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity
      ORDER BY c.relname
 """)
+POLICY_QUERY = text("""
+    SELECT schemaname,
+           tablename,
+           policyname,
+           permissive,
+           roles,
+           cmd,
+           qual,
+           with_check
+      FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = ANY(CAST(:table_names AS text[]))
+     ORDER BY tablename, policyname
+""")
+
 ROLE_QUERY = text("""
     SELECT rolbypassrls AS bypass_rls, rolsuper AS superuser
       FROM pg_roles
@@ -282,6 +297,10 @@ def main():
                 table_rows = connection.execute(
                     TABLE_QUERY, {"table_names": list(REQUIRED_TABLES)}
                 ).mappings().all()
+                policy_rows = connection.execute(
+                    POLICY_QUERY,
+                    {"table_names": list(REQUIRED_TABLES)},
+                ).mappings().all()
                 role_row = connection.execute(
                     ROLE_QUERY, {"role_name": RUNTIME_ROLE}
                 ).mappings().first()
@@ -317,6 +336,7 @@ def main():
         "runtime_role": RUNTIME_ROLE,
         "composite_foreign_keys_checked": list(REQUIRED_COMPOSITE_FKS),
         "composite_unique_constraints_checked": list(REQUIRED_COMPOSITE_UNIQUES),
+        "policy_definitions": [dict(row) for row in policy_rows],
         "blockers": blockers,
         "scope_note": (
             "Catalog structure only; policy semantics, grants, effective role behavior, "
