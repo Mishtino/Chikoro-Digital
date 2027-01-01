@@ -313,3 +313,45 @@ def test_policy_inventory_query_exposes_predicates_for_manual_review():
     assert "qual" in sql
     assert "with_check" in sql
     assert "order by tablename, policyname" in sql
+
+
+def test_policy_audit_rejects_unconditional_financial_policy_predicates():
+    blockers = GATE.evaluate_policy_definitions([
+        {
+            "tablename": "payments",
+            "policyname": "broad_payments",
+            "cmd": "ALL",
+            "qual": "true",
+            "with_check": "(true)",
+        }
+    ])
+    assert blockers == [
+        "public.payments: policy broad_payments has an unconditional USING predicate",
+        "public.payments: policy broad_payments has an unconditional WITH CHECK predicate",
+    ]
+
+
+def test_policy_audit_accepts_school_scoped_predicates():
+    blockers = GATE.evaluate_policy_definitions([
+        {
+            "tablename": "payments",
+            "policyname": "school_payments",
+            "cmd": "ALL",
+            "qual": "school_id = current_setting('app.school_id')::uuid",
+            "with_check": "school_id = current_setting('app.school_id')::uuid",
+        }
+    ])
+    assert blockers == []
+
+
+def test_policy_audit_ignores_unrelated_tables():
+    blockers = GATE.evaluate_policy_definitions([
+        {
+            "tablename": "unrelated_table",
+            "policyname": "public_read",
+            "cmd": "SELECT",
+            "qual": "true",
+            "with_check": None,
+        }
+    ])
+    assert blockers == []
