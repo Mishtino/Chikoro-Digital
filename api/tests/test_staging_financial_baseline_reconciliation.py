@@ -25,7 +25,8 @@ def extract_required_tables(sql: str) -> set[str]:
         sql,
         re.IGNORECASE | re.DOTALL,
     )
-    assert match is not None, "required_tables VALUES block not found"
+    if match is None:
+        raise AssertionError("required_tables VALUES block not found")
     return set(re.findall(r"\('([a-z_]+)'\)", match.group("values")))
 
 
